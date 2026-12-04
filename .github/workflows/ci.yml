@@ -30,7 +30,7 @@ jobs:
       DATABASE_URL: postgres://spirulina:spirulina@localhost:5432/spirulina_test
       TEST_DATABASE_URL: postgres://spirulina:spirulina@localhost:5432/spirulina_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: pnpm/action-setup@v4
 
