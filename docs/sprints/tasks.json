@@ -278,10 +278,10 @@
       "task": "Catalog API (GET /products, /products/{slug})",
       "owner": "backend-dev",
       "priority": "High",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "Active products/variants only, stock availability, 404/400 envelopes, integration tests"
     },
     {
       "id": "S1-BE-02",
@@ -293,7 +293,7 @@
       "status": "Pending",
       "progress": 0,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "Blocked on S1-BE-05 admin auth; must not expose unauthenticated mutations"
     },
     {
       "id": "S1-BE-03",
@@ -302,10 +302,22 @@
       "task": "Seed powder and flakes variants",
       "owner": "backend-dev",
       "priority": "Medium",
+      "status": "Done",
+      "progress": 100,
+      "updated": "2026-12-04",
+      "notes": "Idempotent seed: 2 products, 8 packs, stock preserved on rerun, refuses production"
+    },
+    {
+      "id": "S1-BE-05",
+      "sprint": "Sprint 1",
+      "track": "Backend",
+      "task": "Admin auth sessions and route guard",
+      "owner": "backend-dev",
+      "priority": "High",
       "status": "Pending",
       "progress": 0,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "Needed before admin CRUD: scrypt hashes, login/logout, hashed sessions, HTTP-only cookie"
     },
     {
       "id": "S1-DS-01",
@@ -326,10 +338,10 @@
       "task": "Catalogue and variant tests",
       "owner": "qa-engineer",
       "priority": "Medium",
-      "status": "Pending",
-      "progress": 0,
+      "status": "In Progress",
+      "progress": 50,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "Public catalogue and seed tests pass; admin CRUD tests wait on auth"
     },
     {
       "id": "S2-FE-01",

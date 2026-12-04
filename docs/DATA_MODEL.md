@@ -318,6 +318,7 @@ docker compose up -d postgres      # local PostgreSQL
 cp .env.example .env               # set DATABASE_URL
 pnpm db:generate                   # after editing src/db/schema.ts
 pnpm db:migrate                    # apply pending migrations
+pnpm db:seed                       # powder/flakes packs (placeholder prices)
 pnpm --filter @spirulina/commerce-api test
 ```
 

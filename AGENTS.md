@@ -59,6 +59,9 @@ pnpm lint             # ESLint (flat config)
 pnpm format           # Prettier write
 pnpm typecheck        # TypeScript across workspace
 pnpm test             # unit/integration tests
+pnpm db:generate      # generate a migration after schema changes
+pnpm db:migrate       # apply pending migrations
+pnpm db:seed          # seed local catalogue (placeholder prices)
 pnpm sprint:sync      # regenerate docs/Sprint_Tracker.xlsx
 pnpm branch:new <type> <desc>  # create a conventional branch
 docker compose up -d  # local PostgreSQL

@@ -43,8 +43,12 @@ infra/                  Docker, Nginx, deployment
 pnpm install
 cp .env.example .env
 docker compose up -d          # local PostgreSQL on :5432
+pnpm db:migrate               # apply schema migrations
+pnpm db:seed                  # powder/flakes packs with placeholder prices
 pnpm dev                      # storefront :5173, API :3000
 ```
+
+Seed prices are placeholders; replace them before accepting real orders.
 
 Open http://localhost:5173. The API health check is http://localhost:3000/health.
 
@@ -57,6 +61,9 @@ pnpm lint           # ESLint
 pnpm format         # Prettier write
 pnpm typecheck      # TypeScript across the workspace
 pnpm test           # unit/integration tests
+pnpm db:generate    # generate a migration after schema changes
+pnpm db:migrate     # apply pending migrations
+pnpm db:seed        # seed local catalogue data
 pnpm sprint:sync    # regenerate docs/Sprint_Tracker.xlsx
 docker compose up -d
 ```
