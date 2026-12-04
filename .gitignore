@@ -15,8 +15,11 @@ test-results/
 .env.*
 !.env.example
 
-# runtime data
+# runtime data (payment proofs are customer data: never commit)
 var/
+uploads/
+test-uploads/
+backups/
 *.log
 
 # editors / OS

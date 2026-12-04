@@ -106,6 +106,15 @@ describe('fulfilment transitions', () => {
     expect(canTransitionFulfilment('PAYMENT_PENDING', 'PACKING')).toBe(false)
     expect(canTransitionFulfilment('DISPATCHED', 'CANCELLED')).toBe(false)
   })
+
+  it('treats CANCELLED and DISPATCHED as terminal', () => {
+    for (const to of ['PAYMENT_PENDING', 'CONFIRMED', 'ON_HOLD', 'CANCELLED'] as const) {
+      expect(canTransitionFulfilment('CANCELLED', to)).toBe(false)
+      expect(canTransitionFulfilment('DISPATCHED', to)).toBe(false)
+    }
+    expect(canTransitionFulfilment('PACKING', 'ON_HOLD')).toBe(true)
+    expect(canTransitionFulfilment('ON_HOLD', 'CANCELLED')).toBe(true)
+  })
 })
 
 describe('weight labels', () => {

@@ -117,6 +117,7 @@ Index: `customer_id`.
 | `customer_id` | uuid | FK → `customers.id`, restrict delete |
 | `customer_name`, `customer_phone`, `customer_email` | snapshots | name/phone not null |
 | `access_token_hash` | varchar(64) | not null, SHA-256 of the one-time token |
+| `checkout_idempotency_key` | varchar(64) | nullable, partial unique index; client retry key |
 | `shipping_address` | jsonb | not null, immutable address snapshot |
 | `subtotal_paise` | integer | not null, `>= 0` |
 | `shipping_paise` | integer | not null, default 0, `>= 0` |
@@ -257,7 +258,7 @@ Values are validated against the shared status enums in the service layer.
 |---|---|---|
 | `id` | uuid | PK |
 | `email` | varchar(254) | not null, unique on `lower(email)` |
-| `password_hash` | text | not null (Argon2id when auth lands) |
+| `password_hash` | text | not null, `scrypt$salt$hash` (Node `crypto.scrypt`) |
 | `role` | `admin_role` | default `ADMIN` |
 | `active` | boolean | not null, default true |
 | `last_login_at` | timestamptz | nullable |
@@ -265,6 +266,22 @@ Values are validated against the shared status enums in the service layer.
 
 Roles follow the plan: `ADMIN`, `ORDER_MANAGER`, `PACKING_STAFF`,
 `DISPATCH_STAFF`. Permissions are enforced in the API, not just the UI.
+
+### `admin_sessions`
+
+| Column | Type | Constraints |
+|---|---|---|
+| `id` | uuid | PK |
+| `admin_id` | uuid | FK → `admin_users.id`, cascade delete |
+| `token_hash` | varchar(64) | not null, unique; SHA-256 of the cookie token |
+| `expires_at` | timestamptz | not null, indexed |
+| `ip_address` | varchar(45) | nullable |
+| `user_agent` | varchar(300) | nullable |
+| `created_at` | timestamptz | not null |
+
+The session token travels only in the HTTP-only `spirulina_admin_session`
+cookie; the database stores its hash. Logout deletes the row; expired rows are
+pruned at the next login.
 
 ### `audit_logs`
 
@@ -299,6 +316,9 @@ Roles follow the plan: `ADMIN`, `ORDER_MANAGER`, `PACKING_STAFF`,
 
 **Fulfilment:** `PAYMENT_PENDING` → `CONFIRMED` → `PACKING` →
 `READY_TO_DISPATCH` → `DISPATCHED`; `ON_HOLD` and `CANCELLED` are side exits.
+`DISPATCHED` and `CANCELLED` are terminal. A cancelled order has released its
+reservation, so it can never be verified, resumed or cancelled again.
+Verification only confirms an order that is `PAYMENT_PENDING` or `ON_HOLD`.
 `DELIVERED` is deliberately absent until delivery is reliably recorded.
 
 The shared package exports the canonical enums, labels, and

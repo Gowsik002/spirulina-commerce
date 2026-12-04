@@ -1,5 +1,10 @@
 name: spirulina-prod
 
+# Production stack: Nginx (static Vue build + /api proxy) → Fastify API →
+# PostgreSQL. Only Nginx publishes a port; Postgres and the API stay on the
+# private network. Secrets come from ../../.env, which the operator writes from
+# the secret store on the server. It is never committed.
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -17,15 +22,45 @@ services:
       retries: 10
     networks: [internal]
 
-  api:
+  # Applies pending migrations, then exits. The API starts only if it succeeds.
+  migrate:
     build:
       context: ../..
       dockerfile: services/commerce-api/Dockerfile
-    restart: unless-stopped
+    image: spirulina-api:latest
+    pull_policy: build
     env_file: ../../.env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    command: ['node', 'services/commerce-api/dist/db/migrate-cli.js']
     depends_on:
       postgres:
         condition: service_healthy
+    restart: 'no'
+    networks: [internal]
+
+  api:
+    # Built once by the `migrate` service (same image); never pulled.
+    image: spirulina-api:latest
+    pull_policy: never
+    restart: unless-stopped
+    env_file: ../../.env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      # Cloudflare edge → Nginx → API. Rate limits key on the real client IP.
+      TRUST_PROXY: ${TRUST_PROXY:-2}
+    volumes:
+      - uploads:/var/lib/spirulina/uploads
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3000/health >/dev/null || exit 1']
+      interval: 15s
+      timeout: 5s
+      retries: 5
     networks: [internal]
 
   web:
@@ -33,13 +68,17 @@ services:
       context: ../..
       dockerfile: apps/storefront/Dockerfile
     restart: unless-stopped
-    depends_on: [api]
+    depends_on:
+      api:
+        condition: service_healthy
     ports:
       - '80:80'
     networks: [internal]
 
 volumes:
   pgdata:
+  # Customer payment proofs. Back up with the database (scripts/backup.sh).
+  uploads:
 
 networks:
   internal:

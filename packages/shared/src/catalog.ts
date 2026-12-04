@@ -58,6 +58,83 @@ export const catalogListResponseSchema = z.object({
 
 export type CatalogListResponse = z.infer<typeof catalogListResponseSchema>
 
+export const adminVariantSchema = productVariantSchema.extend({
+  onHandQuantity: stockQuantitySchema,
+  reservedQuantity: stockQuantitySchema,
+  lowStockThreshold: stockQuantitySchema,
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+})
+
+export type AdminVariant = z.infer<typeof adminVariantSchema>
+
+export const adminProductSchema = productSchema.extend({
+  variants: z.array(adminVariantSchema),
+})
+
+export type AdminProduct = z.infer<typeof adminProductSchema>
+
+export const adminCatalogListResponseSchema = z.object({
+  products: z.array(adminProductSchema),
+})
+
+export type AdminCatalogListResponse = z.infer<typeof adminCatalogListResponseSchema>
+
+export const inventoryItemSchema = z.object({
+  variantId: uuidSchema,
+  sku: skuSchema,
+  productId: uuidSchema,
+  productName: z.string().min(1).max(120),
+  productType: productTypeSchema,
+  packLabel: packLabelSchema,
+  weightGrams: weightGramsSchema,
+  active: z.boolean(),
+  onHandQuantity: stockQuantitySchema,
+  reservedQuantity: stockQuantitySchema,
+  availableQuantity: stockQuantitySchema,
+  lowStockThreshold: stockQuantitySchema,
+  updatedAt: z.string().datetime(),
+})
+
+export type InventoryItem = z.infer<typeof inventoryItemSchema>
+
+export const inventoryListResponseSchema = z.object({
+  items: z.array(inventoryItemSchema),
+})
+
+export type InventoryListResponse = z.infer<typeof inventoryListResponseSchema>
+
+export const inventoryMovementInputSchema = z.object({
+  variantId: uuidSchema,
+  movementType: z.enum(['RESTOCK', 'ADJUSTMENT', 'RETURN']),
+  quantityDelta: z
+    .number()
+    .int()
+    .min(-1_000_000)
+    .max(1_000_000)
+    .refine((n) => n !== 0),
+  reason: z.string().trim().min(3).max(500),
+})
+
+export type InventoryMovementInput = z.infer<typeof inventoryMovementInputSchema>
+
+export const inventoryMovementSchema = z.object({
+  id: uuidSchema,
+  variantId: uuidSchema,
+  movementType: z.enum(['RESERVE', 'RELEASE', 'SALE', 'RESTOCK', 'ADJUSTMENT', 'RETURN']),
+  quantityDelta: z.number().int(),
+  reason: z.string().max(500).nullable(),
+  createdAt: z.string().datetime(),
+})
+
+export type InventoryMovement = z.infer<typeof inventoryMovementSchema>
+
+export const inventoryMovementListResponseSchema = z.object({
+  movements: z.array(inventoryMovementSchema),
+})
+
+export type InventoryMovementListResponse = z.infer<typeof inventoryMovementListResponseSchema>
+
 export const createProductSchema = z.object({
   name: z.string().trim().min(2).max(120),
   slug: slugSchema,

@@ -35,9 +35,9 @@ and are covered by tests, so the contract cannot drift silently.
 | Group | Endpoints |
 |---|---|
 | Catalogue | `GET /products`, `GET /products/{slug}` |
-| Checkout | `POST /orders` |
-| Payments | payment instructions, UTR submission, status lookup |
-| Admin | login/logout, dashboard, orders, verification, dispatch, packing, products, variants, inventory |
+| Checkout | `POST /orders`, `GET /orders/{orderNumber}` |
+| Payments | payment instructions, optional proof upload, UTR submission, status lookup |
+| Admin | login/logout/me, dashboard, orders, verification, dispatch, packing, products, variants, inventory, sales report (JSON and CSV), payment proof download |
 
 ## Payment and order rules encoded in the contract
 
@@ -48,11 +48,26 @@ and are covered by tests, so the contract cannot drift silently.
   index. Reuse returns `409`.
 - Payment status and fulfilment status are separate fields.
 - Dispatch is rejected until payment is verified and the order is ready.
+- Fulfilment moves one step at a time (`PAYMENT_PENDING → CONFIRMED →
+  PACKING → READY_TO_DISPATCH → DISPATCHED`). `ON_HOLD` and `CANCELLED` are
+  reachable from any open state. `DISPATCHED` and `CANCELLED` are terminal:
+  a cancelled order has released its stock and can never be verified,
+  resumed or cancelled again (`409`).
+- Stock is reserved at checkout, released on cancellation, and leaves
+  on-hand stock only at dispatch.
+- Checkout retries reuse `x-idempotency-key` (16–64 chars). A replay returns
+  the same order only for an identical, unpaid, recent checkout; any other
+  reuse is `409 IDEMPOTENCY_KEY_REUSED`.
+- Lost races on unique constraints (UTR, idempotency key, shipment) return
+  `409`, never `500`.
+- Report and filter dates are calendar days in IST (UTC+05:30).
 
 ## Validating this contract
 
 The API test suite parses `openapi.yaml`, checks that every MVP path exists,
-and resolves every local `$ref`:
+resolves every local `$ref`, and compares the documented operations with the
+routes Fastify actually registers in both directions (no undocumented routes,
+no phantom ones):
 
 ```bash
 pnpm --filter @spirulina/commerce-api test

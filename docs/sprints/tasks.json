@@ -134,10 +134,10 @@
       "task": "Responsive shell (header, footer, container)",
       "owner": "frontend-dev",
       "priority": "High",
-      "status": "In Progress",
-      "progress": 70,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": "Basic shell in place; refine nav and responsive states"
+      "notes": "Header, footer, admin layout, skip link, mobile nav; checked at 390px and 1440px"
     },
     {
       "id": "S0-FE-04",
@@ -242,10 +242,10 @@
       "task": "Home page with hero and category cards",
       "owner": "frontend-dev",
       "priority": "High",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "HomeView: hero, product cards, how-ordering-works"
     },
     {
       "id": "S1-FE-02",
@@ -254,10 +254,10 @@
       "task": "Shop page product grid and availability",
       "owner": "frontend-dev",
       "priority": "High",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "ShopView: product grid with live availability from the catalogue API"
     },
     {
       "id": "S1-FE-03",
@@ -266,10 +266,10 @@
       "task": "Product detail page and variant selector",
       "owner": "frontend-dev",
       "priority": "High",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "ProductView: gallery, pack selector, add to bag"
     },
     {
       "id": "S1-BE-01",
@@ -290,10 +290,10 @@
       "task": "Product and variant admin CRUD",
       "owner": "backend-dev",
       "priority": "High",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": "Blocked on S1-BE-05 admin auth; must not expose unauthenticated mutations"
+      "notes": "Admin product/variant create + PATCH (archive via status, deactivate via active=false); role-gated; integration-tested"
     },
     {
       "id": "S1-BE-03",
@@ -314,10 +314,10 @@
       "task": "Admin auth sessions and route guard",
       "owner": "backend-dev",
       "priority": "High",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": "Needed before admin CRUD: scrypt hashes, login/logout, hashed sessions, HTTP-only cookie"
+      "notes": "scrypt hashes, hashed DB sessions, HTTP-only SameSite=Lax cookie, login rate limit, logout revocation, role guard; admin:create CLI for production"
     },
     {
       "id": "S1-DS-01",
@@ -326,10 +326,10 @@
       "task": "Product card and gallery specification",
       "owner": "ui-designer",
       "priority": "Medium",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "Product card and gallery spec in DESIGN.md; ProductCard.vue implements it"
     },
     {
       "id": "S1-QA-01",
@@ -338,10 +338,10 @@
       "task": "Catalogue and variant tests",
       "owner": "qa-engineer",
       "priority": "Medium",
-      "status": "In Progress",
-      "progress": 50,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": "Public catalogue and seed tests pass; admin CRUD tests wait on auth"
+      "notes": "Public catalogue, seed, and admin catalogue CRUD (auth, roles, publish, reprice) integration tests"
     },
     {
       "id": "S2-FE-01",
@@ -350,10 +350,10 @@
       "task": "Cart UI with quantity controls",
       "owner": "frontend-dev",
       "priority": "High",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "CartView + CartDrawer with quantity controls, persisted cart"
     },
     {
       "id": "S2-FE-02",
@@ -362,10 +362,10 @@
       "task": "Checkout form and validation",
       "owner": "frontend-dev",
       "priority": "High",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "CheckoutView with shared Zod validation and idempotent submit"
     },
     {
       "id": "S2-BE-01",
@@ -374,10 +374,10 @@
       "task": "Server-side pricing and shipping calculation",
       "owner": "backend-dev",
       "priority": "High",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "Server-side subtotal, flat shipping and free-shipping threshold (config, integer paise); browser totals ignored (tested)"
     },
     {
       "id": "S2-BE-02",
@@ -386,10 +386,10 @@
       "task": "Order creation, number, inventory reservation",
       "owner": "backend-dev",
       "priority": "High",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "Order number SP-YYYYMMDD-XXXX, immutable item snapshots, stock reservation with row locks in one transaction. Risk: unpaid orders hold reserved stock until staff cancel them (no auto-expiry in the plan)"
     },
     {
       "id": "S2-BE-03",
@@ -398,10 +398,10 @@
       "task": "Duplicate checkout protection",
       "owner": "backend-dev",
       "priority": "High",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "x-idempotency-key replay only for identical unpaid checkout <24h; reuse -> 409; races -> 409"
     },
     {
       "id": "S2-QA-01",
@@ -410,10 +410,10 @@
       "task": "Cart and checkout tests",
       "owner": "qa-engineer",
       "priority": "Medium",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "orders.integration.test.ts: totals, shipping, oversell, unpublished packs, snapshots, idempotency, token checks"
     },
     {
       "id": "S3-FE-01",
@@ -422,10 +422,10 @@
       "task": "Payment instructions page with UPI QR",
       "owner": "frontend-dev",
       "priority": "High",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "PaymentView: exact amount, UPI QR/deep link, copy link, PIN/OTP warning"
     },
     {
       "id": "S3-FE-02",
@@ -434,10 +434,10 @@
       "task": "UTR input and optional proof upload",
       "owner": "frontend-dev",
       "priority": "High",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "UTR form with optional screenshot/PDF upload (5 MB, type-checked)"
     },
     {
       "id": "S3-BE-01",
@@ -446,10 +446,10 @@
       "task": "Payment submission and duplicate-UTR guard",
       "owner": "backend-dev",
       "priority": "High",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "UTR unique across orders (DB partial unique index + pre-check; concurrent race returns 409); submission never verifies"
     },
     {
       "id": "S3-BE-02",
@@ -458,10 +458,10 @@
       "task": "Admin verify/reject with audit trail",
       "owner": "backend-dev",
       "priority": "High",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "Verify/reject with admin identity, status history, audit log; verify only from PAYMENT_PENDING/ON_HOLD"
     },
     {
       "id": "S3-QA-01",
@@ -470,10 +470,10 @@
       "task": "Payment safety tests",
       "owner": "qa-engineer",
       "priority": "High",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "Duplicate UTR, concurrent UTR race, malformed UTR, reject-then-resubmit, role checks covered"
     },
     {
       "id": "S4-FE-01",
@@ -482,10 +482,10 @@
       "task": "Admin dashboard and order list with filters",
       "owner": "frontend-dev",
       "priority": "High",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "Admin dashboard cards, recent orders, low stock; orders list with status/date/search/courier filters"
     },
     {
       "id": "S4-BE-01",
@@ -494,10 +494,10 @@
       "task": "Order detail and status history",
       "owner": "backend-dev",
       "priority": "High",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "Admin order detail with payments, shipment, status history and actor emails"
     },
     {
       "id": "S4-BE-02",
@@ -506,10 +506,10 @@
       "task": "Packing queue and packing summary",
       "owner": "backend-dev",
       "priority": "High",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "Cumulative packing queue (CONFIRMED/PACKING/READY) with pack and weight totals; IST dates"
     },
     {
       "id": "S4-BE-03",
@@ -518,10 +518,10 @@
       "task": "Finished-goods inventory management",
       "owner": "backend-dev",
       "priority": "Medium",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "Inventory list, movement ledger, restock/adjust/return; cannot go below reserved; cancel releases reservation"
     },
     {
       "id": "S4-QA-01",
@@ -530,10 +530,10 @@
       "task": "Admin operations tests",
       "owner": "qa-engineer",
       "priority": "Medium",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "Lifecycle, cancellation (terminal, no double release), stock floor, malformed ids covered"
     },
     {
       "id": "S5-FE-01",
@@ -542,10 +542,10 @@
       "task": "Dispatch form and dispatch history",
       "owner": "frontend-dev",
       "priority": "High",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "Dispatch form (India Post / Professional Couriers / other) and shipment panel"
     },
     {
       "id": "S5-BE-01",
@@ -554,10 +554,10 @@
       "task": "Courier, consignment, and tracking URL",
       "owner": "backend-dev",
       "priority": "High",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "Shipment record; tracking URL must be https on the official courier host (exact host or subdomain)"
     },
     {
       "id": "S5-BE-02",
@@ -566,10 +566,10 @@
       "task": "Customer dispatch notification",
       "owner": "backend-dev",
       "priority": "Medium",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "MVP per plan §14.2: tracking shown on customer order page + WhatsApp click-to-chat with §7.4 template on admin order; no automated messages"
     },
     {
       "id": "S5-QA-01",
@@ -578,10 +578,10 @@
       "task": "Dispatch end-to-end test",
       "owner": "qa-engineer",
       "priority": "Medium",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "Dispatch path tested at API level and in a browser walkthrough (stock leaves shelf only at dispatch)"
     },
     {
       "id": "S6-BE-01",
@@ -590,10 +590,10 @@
       "task": "Reports and CSV export",
       "owner": "backend-dev",
       "priority": "Medium",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "Sales report JSON + CSV (verified revenue only, IST dates, formula-injection-safe cells)"
     },
     {
       "id": "S6-QA-01",
@@ -602,10 +602,10 @@
       "task": "Accessibility and security review",
       "owner": "qa-engineer",
       "priority": "High",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "Security review: fixed cancelled-order revival, double stock release, idempotency token reissue, UTR race 500s, error handler not applied to routes, proxy IP for rate limits, dev password in JS bundle, tracking host check, placeholder UPI in prod, CSV formula injection. Accessibility: axe WCAG 2.2 AA = 0 violations on 26 page states (desktop+mobile, customer+admin) after contrast and label-in-name fixes. Manual screen-reader pass still recommended before launch"
     },
     {
       "id": "S6-QA-02",
@@ -614,10 +614,10 @@
       "task": "Full lifecycle end-to-end test",
       "owner": "qa-engineer",
       "priority": "High",
-      "status": "Pending",
-      "progress": 0,
+      "status": "In Progress",
+      "progress": 80,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "API lifecycle test in CI-ready suite; browser walkthrough passed 2026-12-04. A committed Playwright E2E suite is not yet in the repo/CI"
     },
     {
       "id": "S6-DO-01",
@@ -626,10 +626,10 @@
       "task": "Production deploy, backups, restore test",
       "owner": "devops-engineer",
       "priority": "High",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Blocked",
+      "progress": 70,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "Written: prod compose (migrate step, uploads volume, healthchecks, TRUST_PROXY=2, pull_policy), backup/restore/restore-drill scripts, runbook. Statically checked only (compose config, bash -n); images/scripts not yet executed — Docker was not running. Blocked on VPS, domain/Cloudflare and real UPI_VPA"
     },
     {
       "id": "S6-OPS-01",
@@ -638,10 +638,10 @@
       "task": "Real test order and operational handover",
       "owner": "architect",
       "priority": "High",
-      "status": "Pending",
+      "status": "Blocked",
       "progress": 0,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "Needs the live deployment and the business UPI account; checklist in infra/deployment/README.md §7"
     }
   ]
 }

@@ -12,3 +12,6 @@ var
 *.log
 playwright-report
 test-results
+**/uploads
+**/test-uploads
+backups

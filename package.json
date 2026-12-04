@@ -20,6 +20,7 @@
     "db:generate": "pnpm --filter @spirulina/commerce-api db:generate",
     "db:migrate": "pnpm --filter @spirulina/commerce-api db:migrate",
     "db:seed": "pnpm --filter @spirulina/commerce-api db:seed",
+    "admin:create": "pnpm --filter @spirulina/commerce-api admin:create",
     "sprint:sync": "python scripts/generate_sprint_tracker.py",
     "branch:new": "node scripts/new-branch.mjs",
     "prepare": "husky"
