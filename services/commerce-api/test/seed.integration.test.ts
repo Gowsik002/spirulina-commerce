@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createDatabase } from '../src/db/client'
 import { runMigrations } from '../src/db/migrate'
-import { inventory, productVariants, products } from '../src/db/schema'
+import { productStock, productVariants, products } from '../src/db/schema'
 import { seedCatalog } from '../src/db/seed'
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL
@@ -30,8 +30,8 @@ describeWithDatabase('catalogue seed', () => {
         order_status_history,
         shipments,
         payments,
-        inventory_movements,
-        inventory,
+        stock_movements,
+        product_stock,
         order_items,
         orders,
         customer_addresses,
@@ -53,28 +53,29 @@ describeWithDatabase('catalogue seed', () => {
 
     const productRows = await db.select().from(products)
     const variantRows = await db.select().from(productVariants)
-    const inventoryRows = await db.select().from(inventory)
+    const stockRows = await db.select().from(productStock)
 
     expect(productRows.map((row) => row.slug).sort()).toEqual([
       'spirulina-flakes',
       'spirulina-powder',
     ])
     expect(variantRows).toHaveLength(8)
-    expect(inventoryRows).toHaveLength(8)
+    expect(stockRows).toHaveLength(2)
+    expect(stockRows.every((row) => row.onHandGrams > 0 && row.reservedGrams === 0)).toBe(true)
     expect(variantRows.every((row) => row.pricePaise > 0)).toBe(true)
 
-    const firstVariant = variantRows[0]!
+    const firstProduct = productRows[0]!
     await db
-      .update(inventory)
-      .set({ onHandQuantity: 7 })
-      .where(eq(inventory.variantId, firstVariant.id))
+      .update(productStock)
+      .set({ onHandGrams: 7_250 })
+      .where(eq(productStock.productId, firstProduct.id))
     await seedCatalog(db)
 
     const [stock] = await db
       .select()
-      .from(inventory)
-      .where(eq(inventory.variantId, firstVariant.id))
+      .from(productStock)
+      .where(eq(productStock.productId, firstProduct.id))
 
-    expect(stock?.onHandQuantity).toBe(7)
+    expect(stock?.onHandGrams).toBe(7_250)
   })
 })

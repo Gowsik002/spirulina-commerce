@@ -16,15 +16,15 @@ import type { Database } from '../../db/client.js'
 import {
   customerAddresses,
   customers,
-  inventory,
-  inventoryMovements,
   orderItems,
   orderStatusHistory,
   orders,
   payments,
+  productStock,
   productVariants,
   products,
   shipments,
+  stockMovements,
   type OrderItemRow,
   type OrderRow,
   type PaymentRow,
@@ -197,31 +197,49 @@ export async function createOrder(
       throw new AppError(409, 'VARIANT_UNAVAILABLE', 'One or more packs are no longer available.')
     }
 
-    const stockRows = await tx
-      .select()
-      .from(inventory)
-      .where(inArray(inventory.variantId, variantIds))
-      .for('update')
-
     for (const item of input.items) {
       const row = rows.find((candidate) => candidate.variant.id === item.variantId)
-      const stock = stockRows.find((candidate) => candidate.variantId === item.variantId)
 
-      if (!row || !stock) {
+      if (!row) {
         throw new AppError(409, 'VARIANT_UNAVAILABLE', 'One or more packs are no longer available.')
       }
 
       if (row.product.status !== 'ACTIVE' || !row.variant.active) {
         throw new AppError(409, 'VARIANT_UNAVAILABLE', `${row.product.name} is not available.`)
       }
+    }
 
-      const available = stock.onHandQuantity - stock.reservedQuantity
+    // Packs are filled to order from one gram pool per product (ADR-0005):
+    // add up the weight each product needs, lock its pool, and check it fits.
+    const gramsByProduct = new Map<string, { name: string; grams: number }>()
+    for (const item of input.items) {
+      const row = rows.find((candidate) => candidate.variant.id === item.variantId)!
+      const entry = gramsByProduct.get(row.product.id) ?? { name: row.product.name, grams: 0 }
+      entry.grams += row.variant.weightGrams * item.quantity
+      gramsByProduct.set(row.product.id, entry)
+    }
 
-      if (available < item.quantity) {
+    // Lock in a fixed order so two concurrent checkouts cannot deadlock.
+    const productIds = [...gramsByProduct.keys()].sort()
+    const stockRows = await tx
+      .select()
+      .from(productStock)
+      .where(inArray(productStock.productId, productIds))
+      .orderBy(productStock.productId)
+      .for('update')
+
+    for (const productId of productIds) {
+      const need = gramsByProduct.get(productId)!
+      const stock = stockRows.find((candidate) => candidate.productId === productId)
+      const available = stock ? stock.onHandGrams - stock.reservedGrams : 0
+
+      if (available < need.grams) {
         throw new AppError(
           409,
           'INSUFFICIENT_STOCK',
-          `Only ${Math.max(0, available)} of ${row.product.name} ${row.variant.packLabel} left.`,
+          available > 0
+            ? `Only ${formatWeight(available)} of ${need.name} is left.`
+            : `${need.name} is sold out.`,
         )
       }
     }
@@ -326,28 +344,19 @@ export async function createOrder(
       )
       .returning()
 
-    for (const item of itemSnapshots) {
-      const stock = stockRows.find((candidate) => candidate.variantId === item.variantId)
-
-      if (!stock) {
-        throw new AppError(409, 'INVENTORY_MISSING', 'Stock record is missing for one pack.')
-      }
-
-      const nextReserved = stock.reservedQuantity + item.quantity
-
-      if (nextReserved > stock.onHandQuantity) {
-        throw new AppError(409, 'INSUFFICIENT_STOCK', 'Stock changed while placing the order.')
-      }
+    for (const productId of productIds) {
+      const stock = stockRows.find((candidate) => candidate.productId === productId)!
+      const grams = gramsByProduct.get(productId)!.grams
 
       await tx
-        .update(inventory)
-        .set({ reservedQuantity: nextReserved, updatedAt: new Date() })
-        .where(eq(inventory.id, stock.id))
+        .update(productStock)
+        .set({ reservedGrams: stock.reservedGrams + grams, updatedAt: new Date() })
+        .where(eq(productStock.id, stock.id))
 
-      await tx.insert(inventoryMovements).values({
-        variantId: item.variantId,
+      await tx.insert(stockMovements).values({
+        productId,
         movementType: 'RESERVE',
-        quantityDelta: item.quantity,
+        gramsDelta: grams,
         referenceType: 'ORDER',
         referenceId: order.id,
         reason: `Reserved for ${order.orderNumber}`,

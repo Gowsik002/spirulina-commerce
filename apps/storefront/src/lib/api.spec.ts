@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDate, formatMoney, packDescription } from './api'
+import { formatDate, formatMoney, formatStockWeight, packDescription } from './api'
 
 describe('display helpers', () => {
   it('formats a bare calendar date without shifting the day', () => {
@@ -15,5 +15,15 @@ describe('display helpers', () => {
 
   it('formats integer paise as rupees', () => {
     expect(formatMoney(34_800)).toContain('348.00')
+  })
+})
+
+describe('formatStockWeight', () => {
+  it('shows bulk stock in kg above a kilo and grams below', () => {
+    expect(formatStockWeight(0)).toBe('0 kg')
+    expect(formatStockWeight(850)).toBe('850 g')
+    expect(formatStockWeight(10_000)).toBe('10 kg')
+    expect(formatStockWeight(24_300)).toBe('24.3 kg')
+    expect(formatStockWeight(1_250_500)).toBe('1,250.5 kg')
   })
 })

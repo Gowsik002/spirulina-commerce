@@ -5,7 +5,7 @@ import { createDatabase } from '../src/db/client'
 import { runMigrations } from '../src/db/migrate'
 import {
   customers,
-  inventory,
+  productStock,
   orderItems,
   orders,
   payments,
@@ -132,8 +132,8 @@ describeWithDatabase('PostgreSQL schema', () => {
         order_status_history,
         shipments,
         payments,
-        inventory_movements,
-        inventory,
+        stock_movements,
+        product_stock,
         order_items,
         orders,
         customer_addresses,
@@ -219,16 +219,28 @@ describeWithDatabase('PostgreSQL schema', () => {
   it('rejects reserved stock greater than on-hand stock', async () => {
     const { variant } = await createOrderFixture()
 
-    await db.insert(inventory).values({
-      variantId: variant.id,
-      onHandQuantity: 5,
-      reservedQuantity: 2,
-      lowStockThreshold: 1,
+    await db.insert(productStock).values({
+      productId: variant.productId,
+      onHandGrams: 500,
+      reservedGrams: 200,
     })
 
     await expectPostgresError(
-      db.update(inventory).set({ reservedQuantity: 10 }).where(eq(inventory.variantId, variant.id)),
+      db
+        .update(productStock)
+        .set({ reservedGrams: 1000 })
+        .where(eq(productStock.productId, variant.productId)),
       '23514',
+    )
+  })
+
+  it('allows only one stock pool per product', async () => {
+    const { variant } = await createOrderFixture()
+
+    await db.insert(productStock).values({ productId: variant.productId })
+    await expectPostgresError(
+      db.insert(productStock).values({ productId: variant.productId }),
+      '23505',
     )
   })
 })

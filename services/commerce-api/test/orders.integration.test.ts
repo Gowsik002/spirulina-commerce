@@ -5,7 +5,7 @@ import { buildApp } from '../src/app'
 import { createDatabase } from '../src/db/client'
 import { runMigrations } from '../src/db/migrate'
 import { upsertAdmin } from '../src/db/seed'
-import { auditLogs, inventory, productVariants, products } from '../src/db/schema'
+import { auditLogs, productStock, productVariants, products } from '../src/db/schema'
 import { csvCell } from '../src/modules/admin/admin.routes'
 import { testConfig as testConfigForDatabase } from './test-config.js'
 
@@ -22,14 +22,15 @@ const PACKER = { email: 'packer@example.test', password: 'correct-horse-battery-
 let db!: Database
 let pool!: Pool
 let powder100!: string // ₹299, 10 on hand
-let powder1kg!: string // ₹1,099, 3 on hand
+let powder1kg!: string // ₹1,099
+let powderId!: string // 3 kg pool shared by both powder packs
 let draftVariant!: string
 
 async function resetData(): Promise<void> {
   await pool.query(`
     truncate table
-      audit_logs, order_status_history, shipments, payments, inventory_movements,
-      inventory, order_items, orders, customer_addresses, customers,
+      audit_logs, order_status_history, shipments, payments, stock_movements,
+      product_stock, order_items, orders, customer_addresses, customers,
       product_variants, products, admin_sessions, admin_users
     restart identity cascade
   `)
@@ -79,19 +80,21 @@ async function resetData(): Promise<void> {
   powder1kg = v1000!.id
   draftVariant = vDraft!.id
 
-  await db.insert(inventory).values([
-    { variantId: powder100, onHandQuantity: 10, lowStockThreshold: 2 },
-    { variantId: powder1kg, onHandQuantity: 3, lowStockThreshold: 1 },
-    { variantId: draftVariant, onHandQuantity: 10, lowStockThreshold: 1 },
+  powderId = powder!.id
+
+  await db.insert(productStock).values([
+    { productId: powder!.id, onHandGrams: 3000, lowStockGrams: 500 },
+    { productId: draft!.id, onHandGrams: 1000, lowStockGrams: 100 },
   ])
 
   await upsertAdmin(db, { ...ADMIN, role: 'ADMIN' })
   await upsertAdmin(db, { ...PACKER, role: 'PACKING_STAFF' })
 }
 
-async function stockOf(variantId: string) {
-  const [row] = await db.select().from(inventory).where(eq(inventory.variantId, variantId))
-  return { onHand: row!.onHandQuantity, reserved: row!.reservedQuantity }
+/** The powder gram pool, which every powder pack size draws from. */
+async function powderStock() {
+  const [row] = await db.select().from(productStock).where(eq(productStock.productId, powderId))
+  return { onHand: row!.onHandGrams, reserved: row!.reservedGrams }
 }
 
 let phoneCounter = 0
@@ -240,7 +243,7 @@ describeWithDatabase('orders, payments and admin operations', () => {
 
     it('reserves stock and refuses to oversell', async () => {
       await placeOrder(app, [{ variantId: powder1kg, quantity: 2 }])
-      expect(await stockOf(powder1kg)).toEqual({ onHand: 3, reserved: 2 })
+      expect(await powderStock()).toEqual({ onHand: 3000, reserved: 2000 })
 
       const response = await app.inject({
         method: 'POST',
@@ -248,8 +251,11 @@ describeWithDatabase('orders, payments and admin operations', () => {
         payload: orderBody([{ variantId: powder1kg, quantity: 2 }]),
       })
       expect(response.statusCode).toBe(409)
-      expect(response.json()).toMatchObject({ code: 'INSUFFICIENT_STOCK' })
-      expect(await stockOf(powder1kg)).toEqual({ onHand: 3, reserved: 2 })
+      expect(response.json()).toMatchObject({
+        code: 'INSUFFICIENT_STOCK',
+        message: 'Only 1 kg of Spirulina Powder is left.',
+      })
+      expect(await powderStock()).toEqual({ onHand: 3000, reserved: 2000 })
     })
 
     it('rejects packs from unpublished products', async () => {
@@ -297,7 +303,7 @@ describeWithDatabase('orders, payments and admin operations', () => {
       expect(first.statusCode).toBe(201)
       expect(second.statusCode).toBe(201)
       expect(second.json().order.orderNumber).toBe(first.json().order.orderNumber)
-      expect(await stockOf(powder100)).toEqual({ onHand: 10, reserved: 1 })
+      expect(await powderStock()).toEqual({ onHand: 3000, reserved: 100 })
 
       // The re-issued token works; the superseded one does not.
       const url = `/api/v1/orders/${first.json().order.orderNumber}/status`
@@ -546,7 +552,7 @@ describeWithDatabase('orders, payments and admin operations', () => {
         status: 'PACKING',
       })
       expect(packing.statusCode).toBe(200)
-      expect(await stockOf(powder100)).toEqual({ onHand: 10, reserved: 1 })
+      expect(await powderStock()).toEqual({ onHand: 3000, reserved: 100 })
     })
 
     it('rejects unknown emails as slowly as wrong passwords', async () => {
@@ -618,9 +624,21 @@ describeWithDatabase('orders, payments and admin operations', () => {
         weightGrams: 250,
         packLabel: '250 g',
         pricePaise: 64_900,
-        initialStock: 7,
       })
       expect(variant.statusCode, variant.body).toBe(201)
+
+      // A harvest goes into the product's gram pool; packs are filled from it.
+      const harvest = await adminPost(app, cookie, '/inventory/movements', {
+        productId,
+        movementType: 'RESTOCK',
+        gramsDelta: 1750,
+      })
+      expect(harvest.statusCode, harvest.body).toBe(201)
+      expect(harvest.json()).toMatchObject({
+        onHandGrams: 1750,
+        availableGrams: 1750,
+        packs: [{ sku: 'SP-FLK-250', availablePacks: 7 }],
+      })
 
       // Draft products stay hidden until published.
       expect(
@@ -735,7 +753,7 @@ describeWithDatabase('orders, payments and admin operations', () => {
       expect(dispatched.json().status.fulfilmentStatus).toBe('DISPATCHED')
 
       // Stock leaves the shelf only at dispatch.
-      expect(await stockOf(powder100)).toEqual({ onHand: 8, reserved: 0 })
+      expect(await powderStock()).toEqual({ onHand: 2800, reserved: 0 })
 
       const again = await adminPost(app, cookie, `/orders/${order.id}/dispatch`, {
         courierProvider: 'INDIA_POST',
@@ -795,7 +813,7 @@ describeWithDatabase('orders, payments and admin operations', () => {
       const cancelled = await placeOrder(app, [{ variantId: powder100, quantity: 3 }])
       const other = await placeOrder(app, [{ variantId: powder100, quantity: 2 }])
       const cookie = await login(app, ADMIN)
-      expect(await stockOf(powder100)).toEqual({ onHand: 10, reserved: 5 })
+      expect(await powderStock()).toEqual({ onHand: 3000, reserved: 500 })
 
       await submitUtr(app, cancelled, '623456789012')
       const cancel = await adminPost(app, cookie, `/orders/${cancelled.id}/status`, {
@@ -803,7 +821,7 @@ describeWithDatabase('orders, payments and admin operations', () => {
         reason: 'Customer asked to cancel',
       })
       expect(cancel.statusCode).toBe(200)
-      expect(await stockOf(powder100)).toEqual({ onHand: 10, reserved: 2 })
+      expect(await powderStock()).toEqual({ onHand: 3000, reserved: 200 })
 
       // Verifying a late UTR must not resurrect it.
       const verify = await adminPost(app, cookie, `/orders/${cancelled.id}/verify-payment`)
@@ -816,7 +834,7 @@ describeWithDatabase('orders, payments and admin operations', () => {
         const response = await adminPost(app, cookie, `/orders/${cancelled.id}/status`, { status })
         expect(response.statusCode, status).toBe(409)
       }
-      expect(await stockOf(powder100)).toEqual({ onHand: 10, reserved: 2 })
+      expect(await powderStock()).toEqual({ onHand: 3000, reserved: 200 })
 
       // The other customer's order is untouched.
       const otherStatus = await app.inject({
@@ -836,18 +854,125 @@ describeWithDatabase('orders, payments and admin operations', () => {
       expect(dashboard.json().pendingPaymentValuePaise).toBe(other.totalPaise)
     })
 
-    it('refuses to adjust stock below reserved packs', async () => {
+    it('refuses to adjust stock below what open orders reserved', async () => {
       await placeOrder(app, [{ variantId: powder1kg, quantity: 2 }])
       const cookie = await login(app, ADMIN)
 
       const response = await adminPost(app, cookie, '/inventory/movements', {
-        variantId: powder1kg,
+        productId: powderId,
         movementType: 'ADJUSTMENT',
-        quantityDelta: -2,
-        reason: 'Damaged packs',
+        gramsDelta: -1500,
+        reason: 'Moisture damage',
       })
       expect(response.statusCode).toBe(409)
-      expect(await stockOf(powder1kg)).toEqual({ onHand: 3, reserved: 2 })
+      expect(await powderStock()).toEqual({ onHand: 3000, reserved: 2000 })
+
+      const harvestNegative = await adminPost(app, cookie, '/inventory/movements', {
+        productId: powderId,
+        movementType: 'RESTOCK',
+        gramsDelta: -100,
+      })
+      expect(harvestNegative.statusCode).toBe(400)
+    })
+
+    it('sets stock to a weighed count, computing the change on the server', async () => {
+      await placeOrder(app, [{ variantId: powder1kg, quantity: 2 }]) // 2 kg reserved
+      const cookie = await login(app, ADMIN)
+      const count = (countedGrams: number) =>
+        adminPost(app, cookie, '/inventory/movements', {
+          productId: powderId,
+          movementType: 'ADJUSTMENT',
+          countedGrams,
+        })
+
+      expect((await count(2_750)).statusCode).toBe(201)
+      expect(await powderStock()).toEqual({ onHand: 2_750, reserved: 2000 })
+
+      // Same weight again: nothing changes and nothing is logged.
+      const before = await app.inject({
+        method: 'GET',
+        url: `/api/v1/admin/inventory/movements?productId=${powderId}`,
+        headers: { cookie },
+      })
+      expect((await count(2_750)).statusCode).toBe(201)
+      const after = await app.inject({
+        method: 'GET',
+        url: `/api/v1/admin/inventory/movements?productId=${powderId}`,
+        headers: { cookie },
+      })
+      expect(after.json().movements).toHaveLength(before.json().movements.length)
+      expect(before.json().movements[0]).toMatchObject({
+        movementType: 'ADJUSTMENT',
+        gramsDelta: -250,
+      })
+
+      // Cannot count below what open orders hold.
+      expect((await count(1_500)).statusCode).toBe(409)
+
+      // A count is only a count.
+      const harvestCount = await adminPost(app, cookie, '/inventory/movements', {
+        productId: powderId,
+        movementType: 'RESTOCK',
+        countedGrams: 5_000,
+      })
+      expect(harvestCount.statusCode).toBe(400)
+    })
+
+    it('adds a bulk harvest to the pool and records it in the history', async () => {
+      const cookie = await login(app, PACKER)
+      const harvest = await adminPost(app, cookie, '/inventory/movements', {
+        productId: powderId,
+        movementType: 'RESTOCK',
+        gramsDelta: 10_000,
+        reason: 'Harvest 4 Dec',
+      })
+      expect(harvest.statusCode, harvest.body).toBe(201)
+      expect(await powderStock()).toEqual({ onHand: 13_000, reserved: 0 })
+
+      const history = await app.inject({
+        method: 'GET',
+        url: `/api/v1/admin/inventory/movements?productId=${powderId}`,
+        headers: { cookie },
+      })
+      expect(history.json().movements[0]).toMatchObject({
+        productId: powderId,
+        movementType: 'RESTOCK',
+        gramsDelta: 10_000,
+        reason: 'Harvest 4 Dec',
+      })
+
+      const badFilter = await app.inject({
+        method: 'GET',
+        url: '/api/v1/admin/inventory/movements?productId=nope',
+        headers: { cookie },
+      })
+      expect(badFilter.statusCode).toBe(400)
+
+      // Low-stock level is an owner/manager setting, not a packing task.
+      const packerSetting = await app.inject({
+        method: 'PATCH',
+        url: `/api/v1/admin/inventory/${powderId}`,
+        headers: { cookie },
+        payload: { lowStockGrams: 2000 },
+      })
+      expect(packerSetting.statusCode).toBe(403)
+
+      const admin = await login(app, ADMIN)
+      const setting = await app.inject({
+        method: 'PATCH',
+        url: `/api/v1/admin/inventory/${powderId}`,
+        headers: { cookie: admin },
+        payload: { lowStockGrams: 20_000 },
+      })
+      expect(setting.statusCode, setting.body).toBe(200)
+      const dashboard = await app.inject({
+        method: 'GET',
+        url: '/api/v1/admin/dashboard',
+        headers: { cookie: admin },
+      })
+      expect(dashboard.json().lowStock).toEqual([
+        expect.objectContaining({ productId: powderId, availableGrams: 13_000 }),
+      ])
     })
 
     it('reports revenue only from verified orders', async () => {

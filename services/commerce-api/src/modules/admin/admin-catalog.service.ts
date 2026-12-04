@@ -1,9 +1,10 @@
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, desc, eq } from 'drizzle-orm'
 import {
   createProductSchema,
   createVariantSchema,
   inventoryMovementInputSchema,
   updateProductSchema,
+  updateStockSettingsSchema,
   updateVariantSchema,
   type AdminProduct,
   type CreateProductInput,
@@ -14,19 +15,26 @@ import {
   type InventoryMovementInput,
   type InventoryMovementListResponse,
   type UpdateProductInput,
+  type UpdateStockSettingsInput,
   type UpdateVariantInput,
 } from '@spirulina/shared'
 import type { Database } from '../../db/client.js'
-import { inventory, inventoryMovements, productVariants, products } from '../../db/schema.js'
+import { productStock, productVariants, products, stockMovements } from '../../db/schema.js'
 import { AppError } from '../../lib/http-errors.js'
+import {
+  loadInventoryItem,
+  loadInventoryItems,
+  packsFromGrams,
+  toProductStock,
+} from '../inventory/stock.js'
 
 type ProductWithVariants = typeof products.$inferSelect & {
-  variants: (typeof productVariants.$inferSelect & {
-    inventory: typeof inventory.$inferSelect | null
-  })[]
+  stock: typeof productStock.$inferSelect | null
+  variants: (typeof productVariants.$inferSelect)[]
 }
 
 function toAdminProduct(row: ProductWithVariants): AdminProduct {
+  const stock = toProductStock(row.stock)
   return {
     id: row.id,
     name: row.name,
@@ -42,17 +50,12 @@ function toAdminProduct(row: ProductWithVariants): AdminProduct {
         weightGrams: variant.weightGrams,
         packLabel: variant.packLabel,
         pricePaise: variant.pricePaise,
-        availableQuantity: Math.max(
-          0,
-          (variant.inventory?.onHandQuantity ?? 0) - (variant.inventory?.reservedQuantity ?? 0),
-        ),
+        availableQuantity: packsFromGrams(stock.availableGrams, variant.weightGrams),
         active: variant.active,
-        onHandQuantity: variant.inventory?.onHandQuantity ?? 0,
-        reservedQuantity: variant.inventory?.reservedQuantity ?? 0,
-        lowStockThreshold: variant.inventory?.lowStockThreshold ?? 5,
         createdAt: variant.createdAt.toISOString(),
         updatedAt: variant.updatedAt.toISOString(),
       })),
+    stock,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   }
@@ -62,10 +65,8 @@ async function findAdminProduct(db: Database, id: string): Promise<AdminProduct>
   const row = await db.query.products.findFirst({
     where: eq(products.id, id),
     with: {
-      variants: {
-        with: { inventory: true },
-        orderBy: [asc(productVariants.weightGrams)],
-      },
+      stock: true,
+      variants: { orderBy: [asc(productVariants.weightGrams)] },
     },
   })
 
@@ -76,10 +77,8 @@ async function findAdminProduct(db: Database, id: string): Promise<AdminProduct>
 export async function listAdminProducts(db: Database): Promise<AdminProduct[]> {
   const rows = await db.query.products.findMany({
     with: {
-      variants: {
-        with: { inventory: true },
-        orderBy: [asc(productVariants.weightGrams)],
-      },
+      stock: true,
+      variants: { orderBy: [asc(productVariants.weightGrams)] },
     },
     orderBy: [asc(products.name)],
   })
@@ -100,19 +99,25 @@ export async function createProduct(
 
   if (existing) throw new AppError(409, 'SLUG_ALREADY_USED', 'That slug is already in use.')
 
-  const [product] = await db
-    .insert(products)
-    .values({
-      name: parsed.name,
-      slug: parsed.slug,
-      description: parsed.description ?? null,
-      productType: parsed.productType,
-      status: parsed.status,
-    })
-    .returning()
+  const productId = await db.transaction(async (tx) => {
+    const [product] = await tx
+      .insert(products)
+      .values({
+        name: parsed.name,
+        slug: parsed.slug,
+        description: parsed.description ?? null,
+        productType: parsed.productType,
+        status: parsed.status,
+      })
+      .returning({ id: products.id })
 
-  if (!product) throw new AppError(500, 'PRODUCT_CREATE_FAILED', 'Could not create the product.')
-  return findAdminProduct(db, product.id)
+    if (!product) throw new AppError(500, 'PRODUCT_CREATE_FAILED', 'Could not create the product.')
+    // Every product owns exactly one gram pool, starting empty.
+    await tx.insert(productStock).values({ productId: product.id })
+    return product.id
+  })
+
+  return findAdminProduct(db, productId)
 }
 
 export async function updateProduct(
@@ -150,7 +155,6 @@ export async function createVariant(
   db: Database,
   productId: string,
   input: CreateVariantInput,
-  adminId: string,
 ): Promise<AdminProduct> {
   const parsed = createVariantSchema.parse(input)
   const [product] = await db.select().from(products).where(eq(products.id, productId)).limit(1)
@@ -180,39 +184,13 @@ export async function createVariant(
     throw new AppError(409, 'WEIGHT_ALREADY_USED', 'This product already has that pack weight.')
   }
 
-  await db.transaction(async (tx) => {
-    const [variant] = await tx
-      .insert(productVariants)
-      .values({
-        productId,
-        sku: parsed.sku,
-        weightGrams: parsed.weightGrams,
-        packLabel: parsed.packLabel,
-        pricePaise: parsed.pricePaise,
-        active: parsed.active,
-      })
-      .returning()
-
-    if (!variant) throw new AppError(500, 'VARIANT_CREATE_FAILED', 'Could not create the pack.')
-
-    await tx.insert(inventory).values({
-      variantId: variant.id,
-      onHandQuantity: parsed.initialStock,
-      reservedQuantity: 0,
-      lowStockThreshold: parsed.lowStockThreshold,
-    })
-
-    if (parsed.initialStock > 0) {
-      await tx.insert(inventoryMovements).values({
-        variantId: variant.id,
-        movementType: 'RESTOCK',
-        quantityDelta: parsed.initialStock,
-        referenceType: 'VARIANT',
-        referenceId: variant.id,
-        reason: 'Initial stock',
-        createdBy: adminId,
-      })
-    }
+  await db.insert(productVariants).values({
+    productId,
+    sku: parsed.sku,
+    weightGrams: parsed.weightGrams,
+    packLabel: parsed.packLabel,
+    pricePaise: parsed.pricePaise,
+    active: parsed.active,
   })
 
   return findAdminProduct(db, productId)
@@ -266,78 +244,45 @@ export async function updateVariant(
   if (parsed.pricePaise !== undefined) patch.pricePaise = parsed.pricePaise
   if (parsed.active !== undefined) patch.active = parsed.active
 
-  await db.transaction(async (tx) => {
-    await tx.update(productVariants).set(patch).where(eq(productVariants.id, variantId))
-
-    if (parsed.lowStockThreshold !== undefined) {
-      await tx
-        .update(inventory)
-        .set({ lowStockThreshold: parsed.lowStockThreshold, updatedAt: new Date() })
-        .where(eq(inventory.variantId, variantId))
-    }
-  })
+  await db.update(productVariants).set(patch).where(eq(productVariants.id, variantId))
 
   return findAdminProduct(db, existing.productId)
 }
 
 export async function listInventory(db: Database): Promise<InventoryListResponse> {
-  const rows = await db
-    .select({
-      variantId: productVariants.id,
-      sku: productVariants.sku,
-      productId: products.id,
-      productName: products.name,
-      productType: products.productType,
-      packLabel: productVariants.packLabel,
-      weightGrams: productVariants.weightGrams,
-      active: productVariants.active,
-      onHandQuantity: inventory.onHandQuantity,
-      reservedQuantity: inventory.reservedQuantity,
-      availableQuantity: sql<number>`${inventory.onHandQuantity} - ${inventory.reservedQuantity}`,
-      lowStockThreshold: inventory.lowStockThreshold,
-      updatedAt: inventory.updatedAt,
-    })
-    .from(inventory)
-    .innerJoin(productVariants, eq(inventory.variantId, productVariants.id))
-    .innerJoin(products, eq(productVariants.productId, products.id))
-    .orderBy(asc(products.name), asc(productVariants.weightGrams))
-
-  return {
-    items: rows.map((row) => ({
-      ...row,
-      availableQuantity: Math.max(0, Number(row.availableQuantity)),
-      updatedAt: row.updatedAt.toISOString(),
-    })),
-  }
+  return { items: await loadInventoryItems(db) }
 }
 
 export async function listInventoryMovements(
   db: Database,
-  variantIds?: string[],
+  productId?: string,
 ): Promise<InventoryMovementListResponse> {
   const rows = await db
     .select()
-    .from(inventoryMovements)
-    .where(
-      variantIds && variantIds.length > 0
-        ? inArray(inventoryMovements.variantId, variantIds)
-        : undefined,
-    )
-    .orderBy(desc(inventoryMovements.createdAt))
+    .from(stockMovements)
+    .where(productId ? eq(stockMovements.productId, productId) : undefined)
+    .orderBy(desc(stockMovements.createdAt))
     .limit(100)
 
   return {
     movements: rows.map((row): InventoryMovement => ({
       id: row.id,
-      variantId: row.variantId,
+      productId: row.productId,
       movementType: row.movementType,
-      quantityDelta: row.quantityDelta,
+      gramsDelta: row.gramsDelta,
       reason: row.reason,
       createdAt: row.createdAt.toISOString(),
     })),
   }
 }
 
+const DEFAULT_REASON: Record<InventoryMovementInput['movementType'], string> = {
+  RESTOCK: 'Harvest added',
+  ADJUSTMENT: 'Stock correction',
+  RETURN: 'Customer return',
+}
+
+/** Add a harvest batch, a return, or a correction to a product's gram pool. */
 export async function adjustInventory(
   db: Database,
   input: InventoryMovementInput,
@@ -345,75 +290,90 @@ export async function adjustInventory(
 ): Promise<InventoryItem> {
   const parsed = inventoryMovementInputSchema.parse(input)
 
+  if (parsed.movementType !== 'ADJUSTMENT' && (parsed.gramsDelta ?? 0) <= 0) {
+    throw new AppError(400, 'INVALID_MOVEMENT', 'Harvest and return weights must be positive.')
+  }
+
   return db.transaction(async (tx) => {
+    const [product] = await tx
+      .select({ id: products.id })
+      .from(products)
+      .where(eq(products.id, parsed.productId))
+      .limit(1)
+
+    if (!product) throw new AppError(404, 'PRODUCT_NOT_FOUND', 'Product not found.')
+
+    // A product created before the pool existed may lack its row; create it.
+    await tx.insert(productStock).values({ productId: product.id }).onConflictDoNothing()
+
     const [stock] = await tx
       .select()
-      .from(inventory)
-      .where(eq(inventory.variantId, parsed.variantId))
+      .from(productStock)
+      .where(eq(productStock.productId, product.id))
       .limit(1)
       .for('update')
 
-    if (!stock) throw new AppError(404, 'INVENTORY_NOT_FOUND', 'Stock record not found.')
+    if (!stock) throw new AppError(500, 'STOCK_READ_FAILED', 'Could not read stock.')
 
-    if (
-      (parsed.movementType === 'RESTOCK' || parsed.movementType === 'RETURN') &&
-      parsed.quantityDelta <= 0
-    ) {
-      throw new AppError(400, 'INVALID_MOVEMENT', 'Restock and return quantities must be positive.')
-    }
+    const gramsDelta =
+      parsed.countedGrams !== undefined
+        ? parsed.countedGrams - stock.onHandGrams
+        : (parsed.gramsDelta ?? 0)
 
-    const nextOnHand = stock.onHandQuantity + parsed.quantityDelta
+    // A count that matches the record changes nothing and logs nothing.
+    if (gramsDelta === 0) return loadInventoryItem(tx, product.id)
 
-    if (nextOnHand < 0 || nextOnHand < stock.reservedQuantity) {
+    const nextOnHand = stock.onHandGrams + gramsDelta
+
+    if (nextOnHand < stock.reservedGrams) {
       throw new AppError(
         409,
         'INVALID_STOCK',
-        'Stock cannot go below zero or below reserved packs.',
+        nextOnHand < 0
+          ? 'Stock cannot go below zero.'
+          : 'Stock cannot go below what open orders have already reserved.',
       )
     }
 
     await tx
-      .update(inventory)
-      .set({ onHandQuantity: nextOnHand, updatedAt: new Date() })
-      .where(eq(inventory.id, stock.id))
+      .update(productStock)
+      .set({ onHandGrams: nextOnHand, updatedAt: new Date() })
+      .where(eq(productStock.id, stock.id))
 
-    await tx.insert(inventoryMovements).values({
-      variantId: parsed.variantId,
+    await tx.insert(stockMovements).values({
+      productId: product.id,
       movementType: parsed.movementType,
-      quantityDelta: parsed.quantityDelta,
+      gramsDelta,
       referenceType: 'MANUAL',
-      reason: parsed.reason,
+      reason: parsed.reason || DEFAULT_REASON[parsed.movementType],
       createdBy: adminId,
     })
 
-    const [row] = await tx
-      .select({
-        variantId: productVariants.id,
-        sku: productVariants.sku,
-        productId: products.id,
-        productName: products.name,
-        productType: products.productType,
-        packLabel: productVariants.packLabel,
-        weightGrams: productVariants.weightGrams,
-        active: productVariants.active,
-        onHandQuantity: inventory.onHandQuantity,
-        reservedQuantity: inventory.reservedQuantity,
-        availableQuantity: sql<number>`${inventory.onHandQuantity} - ${inventory.reservedQuantity}`,
-        lowStockThreshold: inventory.lowStockThreshold,
-        updatedAt: inventory.updatedAt,
-      })
-      .from(inventory)
-      .innerJoin(productVariants, eq(inventory.variantId, productVariants.id))
-      .innerJoin(products, eq(productVariants.productId, products.id))
-      .where(eq(inventory.variantId, parsed.variantId))
-      .limit(1)
-
-    if (!row) throw new AppError(500, 'INVENTORY_READ_FAILED', 'Could not read updated stock.')
-
-    return {
-      ...row,
-      availableQuantity: Math.max(0, Number(row.availableQuantity)),
-      updatedAt: row.updatedAt.toISOString(),
-    }
+    return loadInventoryItem(tx, product.id)
   })
+}
+
+export async function updateStockSettings(
+  db: Database,
+  productId: string,
+  input: UpdateStockSettingsInput,
+): Promise<InventoryItem> {
+  const parsed = updateStockSettingsSchema.parse(input)
+  const [product] = await db
+    .select({ id: products.id })
+    .from(products)
+    .where(eq(products.id, productId))
+    .limit(1)
+
+  if (!product) throw new AppError(404, 'PRODUCT_NOT_FOUND', 'Product not found.')
+
+  await db
+    .insert(productStock)
+    .values({ productId, lowStockGrams: parsed.lowStockGrams })
+    .onConflictDoUpdate({
+      target: productStock.productId,
+      set: { lowStockGrams: parsed.lowStockGrams, updatedAt: new Date() },
+    })
+
+  return loadInventoryItem(db, productId)
 }

@@ -90,6 +90,14 @@ export function packDescription(packLabel: string, weightGrams: number): string 
     : `${packLabel} · ${weight}`
 }
 
+/** Bulk stock weight: "24.3 kg", "850 g", "0 kg". */
+export function formatStockWeight(grams: number): string {
+  if (grams === 0) return '0 kg'
+  if (Math.abs(grams) < 1000) return `${grams.toLocaleString('en-IN')} g`
+  const kg = (grams / 1000).toLocaleString('en-IN', { maximumFractionDigits: 3 })
+  return `${kg} kg`
+}
+
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) return '—'
   return new Intl.DateTimeFormat('en-IN', {

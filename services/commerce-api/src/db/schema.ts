@@ -306,37 +306,42 @@ export const payments = pgTable(
   ],
 )
 
-export const inventory = pgTable(
-  'inventory',
+/**
+ * Bulk stock pool per product, in grams (ADR-0005). A harvest adds grams; every
+ * pack size of the product sells from the same pool. Orders reserve the packs'
+ * total weight, cancellation releases it, dispatch removes it from on-hand.
+ */
+export const productStock = pgTable(
+  'product_stock',
   {
     id: uuid().primaryKey().defaultRandom(),
-    variantId: uuid()
+    productId: uuid()
       .notNull()
-      .references(() => productVariants.id, { onDelete: 'cascade' }),
-    onHandQuantity: integer().default(0).notNull(),
-    reservedQuantity: integer().default(0).notNull(),
-    lowStockThreshold: integer().default(5).notNull(),
+      .references(() => products.id, { onDelete: 'cascade' }),
+    onHandGrams: integer().default(0).notNull(),
+    reservedGrams: integer().default(0).notNull(),
+    lowStockGrams: integer().default(1000).notNull(),
     updatedAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
-    uniqueIndex('inventory_variant_idx').on(table.variantId),
+    uniqueIndex('product_stock_product_idx').on(table.productId),
     check(
-      'inventory_quantities_valid',
-      sql`${table.onHandQuantity} >= 0 and ${table.reservedQuantity} >= 0 and ${table.reservedQuantity} <= ${table.onHandQuantity}`,
+      'product_stock_grams_valid',
+      sql`${table.onHandGrams} >= 0 and ${table.reservedGrams} >= 0 and ${table.reservedGrams} <= ${table.onHandGrams}`,
     ),
-    check('inventory_low_stock_non_negative', sql`${table.lowStockThreshold} >= 0`),
+    check('product_stock_low_non_negative', sql`${table.lowStockGrams} >= 0`),
   ],
 )
 
-export const inventoryMovements = pgTable(
-  'inventory_movements',
+export const stockMovements = pgTable(
+  'stock_movements',
   {
     id: uuid().primaryKey().defaultRandom(),
-    variantId: uuid()
+    productId: uuid()
       .notNull()
-      .references(() => productVariants.id, { onDelete: 'restrict' }),
+      .references(() => products.id, { onDelete: 'restrict' }),
     movementType: inventoryMovementTypeEnum().notNull(),
-    quantityDelta: integer().notNull(),
+    gramsDelta: integer().notNull(),
     referenceType: varchar({ length: 32 }),
     referenceId: uuid(),
     reason: varchar({ length: 500 }),
@@ -344,9 +349,9 @@ export const inventoryMovements = pgTable(
     createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
-    index('inventory_movements_variant_idx').on(table.variantId),
-    index('inventory_movements_created_at_idx').on(table.createdAt),
-    check('inventory_movements_delta_non_zero', sql`${table.quantityDelta} <> 0`),
+    index('stock_movements_product_idx').on(table.productId),
+    index('stock_movements_created_at_idx').on(table.createdAt),
+    check('stock_movements_delta_non_zero', sql`${table.gramsDelta} <> 0`),
   ],
 )
 
@@ -415,20 +420,20 @@ export const auditLogs = pgTable(
   ],
 )
 
-export const productsRelations = relations(products, ({ many }) => ({
+export const productsRelations = relations(products, ({ one, many }) => ({
   variants: many(productVariants),
+  stock: one(productStock, {
+    fields: [products.id],
+    references: [productStock.productId],
+  }),
+  stockMovements: many(stockMovements),
 }))
 
-export const productVariantsRelations = relations(productVariants, ({ one, many }) => ({
+export const productVariantsRelations = relations(productVariants, ({ one }) => ({
   product: one(products, {
     fields: [productVariants.productId],
     references: [products.id],
   }),
-  inventory: one(inventory, {
-    fields: [productVariants.id],
-    references: [inventory.variantId],
-  }),
-  movements: many(inventoryMovements),
 }))
 
 export const customersRelations = relations(customers, ({ many }) => ({
@@ -479,17 +484,17 @@ export const shipmentsRelations = relations(shipments, ({ one }) => ({
   }),
 }))
 
-export const inventoryRelations = relations(inventory, ({ one }) => ({
-  variant: one(productVariants, {
-    fields: [inventory.variantId],
-    references: [productVariants.id],
+export const productStockRelations = relations(productStock, ({ one }) => ({
+  product: one(products, {
+    fields: [productStock.productId],
+    references: [products.id],
   }),
 }))
 
-export const inventoryMovementsRelations = relations(inventoryMovements, ({ one }) => ({
-  variant: one(productVariants, {
-    fields: [inventoryMovements.variantId],
-    references: [productVariants.id],
+export const stockMovementsRelations = relations(stockMovements, ({ one }) => ({
+  product: one(products, {
+    fields: [stockMovements.productId],
+    references: [products.id],
   }),
 }))
 
@@ -523,7 +528,7 @@ export type OrderItemRow = typeof orderItems.$inferSelect
 export type NewOrderItemRow = typeof orderItems.$inferInsert
 export type PaymentRow = typeof payments.$inferSelect
 export type NewPaymentRow = typeof payments.$inferInsert
-export type InventoryRow = typeof inventory.$inferSelect
+export type ProductStockRow = typeof productStock.$inferSelect
 export type ShipmentRow = typeof shipments.$inferSelect
 export type OrderStatusHistoryRow = typeof orderStatusHistory.$inferSelect
 export type AuditLogRow = typeof auditLogs.$inferSelect

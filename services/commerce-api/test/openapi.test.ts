@@ -67,6 +67,7 @@ const REQUIRED_PATHS = [
   '/api/v1/admin/products/{id}/variants',
   '/api/v1/admin/variants/{id}',
   '/api/v1/admin/inventory',
+  '/api/v1/admin/inventory/{productId}',
   '/api/v1/admin/inventory/movements',
 ]
 

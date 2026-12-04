@@ -5,7 +5,7 @@ import { catalogListResponseSchema, productSchema } from '@spirulina/shared'
 import { buildApp } from '../src/app'
 import { createDatabase } from '../src/db/client'
 import { runMigrations } from '../src/db/migrate'
-import { inventory, productVariants, products } from '../src/db/schema'
+import { productStock, productVariants, products } from '../src/db/schema'
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL
 const describeWithDatabase = testDatabaseUrl ? describe : describe.skip
@@ -57,8 +57,8 @@ describeWithDatabase('public catalog API', () => {
         order_status_history,
         shipments,
         payments,
-        inventory_movements,
-        inventory,
+        stock_movements,
+        product_stock,
         order_items,
         orders,
         customer_addresses,
@@ -77,7 +77,7 @@ describeWithDatabase('public catalog API', () => {
       status: 'ACTIVE',
     })
 
-    const powder100 = await createVariant({
+    await createVariant({
       productId: powder.id,
       sku: 'SP-POW-100',
       weightGrams: 100,
@@ -94,7 +94,7 @@ describeWithDatabase('public catalog API', () => {
       active: false,
     })
 
-    const powder500 = await createVariant({
+    await createVariant({
       productId: powder.id,
       sku: 'SP-POW-500',
       weightGrams: 500,
@@ -102,18 +102,11 @@ describeWithDatabase('public catalog API', () => {
       pricePaise: 119_900,
     })
 
-    await db.insert(inventory).values({
-      variantId: powder100.id,
-      onHandQuantity: 10,
-      reservedQuantity: 2,
-      lowStockThreshold: 3,
-    })
-
-    await db.insert(inventory).values({
-      variantId: powder500.id,
-      onHandQuantity: 0,
-      reservedQuantity: 0,
-      lowStockThreshold: 3,
+    // One gram pool per product: 400 g free fills four 100 g packs, no 500 g.
+    await db.insert(productStock).values({
+      productId: powder.id,
+      onHandGrams: 1000,
+      reservedGrams: 600,
     })
 
     const flakes = await createProduct({
@@ -169,7 +162,7 @@ describeWithDatabase('public catalog API', () => {
     expect(product.slug).toBe('spirulina-powder')
     expect(product.variants).toHaveLength(2)
     expect(product.variants.map((variant) => variant.sku)).toEqual(['SP-POW-100', 'SP-POW-500'])
-    expect(product.variants[0]!.availableQuantity).toBe(8)
+    expect(product.variants[0]!.availableQuantity).toBe(4)
     expect(product.variants[1]!.availableQuantity).toBe(0)
     expect(product.variants[1]!.pricePaise).toBe(119_900)
   })

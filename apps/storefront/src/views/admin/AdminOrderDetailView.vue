@@ -27,7 +27,6 @@ const dispatch = reactive({
   courierProvider: 'INDIA_POST' as CourierProvider,
   courierName: 'India Post',
   trackingNumber: '',
-  trackingUrl: '',
   shippingCostRupees: '',
   // Local calendar date (en-CA formats as YYYY-MM-DD), not the UTC date.
   dispatchDate: new Date().toLocaleDateString('en-CA'),
@@ -48,7 +47,6 @@ const whatsappDispatchUrl = computed(() => {
     `Courier: ${current.shipment.courierName}`,
     `Consignment number: ${current.shipment.trackingNumber}`,
   ]
-  if (current.shipment.trackingUrl) lines.push(`Tracking: ${current.shipment.trackingUrl}`)
   return `https://wa.me/91${digits}?text=${encodeURIComponent(lines.join('\n'))}`
 })
 
@@ -158,7 +156,7 @@ async function dispatchOrder() {
   if (!order.value) return
 
   if (dispatch.trackingNumber.trim().length < 4) {
-    actionError.value = 'Enter the tracking number from the courier.'
+    actionError.value = 'Enter the consignment number from the courier receipt.'
     return
   }
 
@@ -171,7 +169,6 @@ async function dispatchOrder() {
       courierProvider: dispatch.courierProvider,
       courierName: dispatch.courierName.trim(),
       trackingNumber: dispatch.trackingNumber.trim(),
-      ...(dispatch.trackingUrl.trim() ? { trackingUrl: dispatch.trackingUrl.trim() } : {}),
       ...(shippingCostPaise !== undefined ? { shippingCostPaise } : {}),
       dispatchDate: dispatch.dispatchDate,
       ...(dispatch.notes.trim() ? { notes: dispatch.notes.trim() } : {}),
@@ -465,17 +462,8 @@ onMounted(load)
                 <input id="courierName" v-model="dispatch.courierName" required />
               </div>
               <div class="field">
-                <label for="trackingNumber">Tracking number</label>
+                <label for="trackingNumber">Consignment number</label>
                 <input id="trackingNumber" v-model="dispatch.trackingNumber" required />
-              </div>
-              <div class="field">
-                <label for="trackingUrl">Tracking URL (optional)</label>
-                <input
-                  id="trackingUrl"
-                  v-model="dispatch.trackingUrl"
-                  type="url"
-                  placeholder="https://…"
-                />
               </div>
               <div class="field">
                 <label for="dispatchDate">Dispatch date</label>
@@ -506,14 +494,6 @@ onMounted(load)
               <p>{{ order.shipment.trackingNumber }}</p>
               <p class="row-sub">{{ order.shipment.courierProvider.replaceAll('_', ' ') }}</p>
               <p class="row-sub">Dispatched {{ formatDate(order.shipment.dispatchDate) }}</p>
-              <a
-                v-if="order.shipment.trackingUrl"
-                class="text-link"
-                :href="order.shipment.trackingUrl"
-                target="_blank"
-                rel="noreferrer"
-                >Open tracking</a
-              >
               <a
                 v-if="whatsappDispatchUrl"
                 class="button button--small button--ghost"

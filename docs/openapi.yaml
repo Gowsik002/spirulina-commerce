@@ -592,7 +592,10 @@ paths:
   /api/v1/admin/inventory:
     get:
       tags: [Admin]
-      summary: Current finished-pack stock
+      summary: Stock per product, as one gram pool that every pack size is filled from
+      description: >
+        Harvested powder and flakes are held in bulk (ADR-0005). `availablePacks`
+        on each pack shows how many of that size the free grams could still fill.
       security:
         - adminSession: []
       responses:
@@ -607,14 +610,49 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
-  /api/v1/admin/inventory/movements:
-    get:
+  /api/v1/admin/inventory/{productId}:
+    patch:
       tags: [Admin]
-      summary: Stock movement ledger (reserve, release, sale, restock, adjustment)
+      summary: Set the low-stock alert level for a product (ADMIN, ORDER_MANAGER)
       security:
         - adminSession: []
       parameters:
-        - name: variantId
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateStockSettingsRequest'
+      responses:
+        '200':
+          description: Updated stock for the product
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryItem'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/admin/inventory/movements:
+    get:
+      tags: [Admin]
+      summary: Stock ledger in grams (reserve, release, sale, harvest, adjustment, return)
+      security:
+        - adminSession: []
+      parameters:
+        - name: productId
           in: query
           required: false
           schema:
@@ -622,16 +660,18 @@ paths:
             format: uuid
       responses:
         '200':
-          description: Movements, newest first
+          description: The latest 100 movements, newest first
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/InventoryMovementListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
     post:
       tags: [Admin]
-      summary: Adjust stock with a reason
+      summary: Add a harvest, record a return, or correct a product's gram pool (ADMIN, PACKING_STAFF)
       security:
         - adminSession: []
       requestBody:
@@ -642,19 +682,25 @@ paths:
               $ref: '#/components/schemas/InventoryMovementRequest'
       responses:
         '201':
-          description: Movement recorded
+          description: Movement recorded; returns the product's updated stock
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/InventoryMovementResponse'
+                $ref: '#/components/schemas/InventoryItem'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-        '422':
-          $ref: '#/components/responses/UnprocessableEntity'
+        '409':
+          description: The change would take stock below what open orders have reserved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
 
   /api/v1/orders/{orderNumber}:
     get:
@@ -1483,22 +1529,36 @@ components:
 
     DashboardResponse:
       type: object
-      required: [counts]
+      required: [cards, pendingPaymentValuePaise, recentOrders, lowStock]
       properties:
-        counts:
+        cards:
           type: object
-          required: [orders, awaitingPayment, packing, readyToDispatch, dispatched]
+          required:
+            [newOrders, paymentsToVerify, confirmedOrders, toPack, readyToDispatch, dispatchedToday]
           properties:
-            orders:
+            newOrders:
               type: integer
-            awaitingPayment:
+            paymentsToVerify:
               type: integer
-            packing:
+            confirmedOrders:
+              type: integer
+            toPack:
               type: integer
             readyToDispatch:
               type: integer
-            dispatched:
+            dispatchedToday:
               type: integer
+        pendingPaymentValuePaise:
+          $ref: '#/components/schemas/MoneyPaise'
+        recentOrders:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminOrderSummary'
+        lowStock:
+          type: array
+          description: Active products whose available grams are at or below their alert level.
+          items:
+            $ref: '#/components/schemas/InventoryItem'
 
     PackingSummaryRow:
       type: object
@@ -1579,14 +1639,6 @@ components:
         active:
           type: boolean
           default: true
-        initialStock:
-          type: integer
-          minimum: 0
-          default: 0
-        lowStockThreshold:
-          type: integer
-          minimum: 0
-          default: 5
 
     UpdateVariantRequest:
       type: object
@@ -1604,22 +1656,15 @@ components:
           $ref: '#/components/schemas/MoneyPaise'
         active:
           type: boolean
-        lowStockThreshold:
-          type: integer
-          minimum: 0
 
-    InventoryRow:
+    Grams:
+      type: integer
+      minimum: 0
+      description: Weight in whole grams.
+
+    InventoryPack:
       type: object
-      required:
-        [
-          variantId,
-          sku,
-          packLabel,
-          onHandQuantity,
-          reservedQuantity,
-          availableQuantity,
-          lowStockThreshold,
-        ]
+      required: [variantId, sku, packLabel, weightGrams, active, availablePacks]
       properties:
         variantId:
           type: string
@@ -1628,59 +1673,123 @@ components:
           type: string
         packLabel:
           type: string
-        onHandQuantity:
+        weightGrams:
           type: integer
-        reservedQuantity:
-          type: integer
-        availableQuantity:
-          type: integer
-        lowStockThreshold:
-          type: integer
-        lowStock:
+        active:
           type: boolean
+        availablePacks:
+          type: integer
+          minimum: 0
+          description: Whole packs of this size the available grams can fill.
+
+    InventoryItem:
+      type: object
+      required:
+        [
+          productId,
+          productName,
+          productType,
+          status,
+          onHandGrams,
+          reservedGrams,
+          availableGrams,
+          lowStockGrams,
+          packs,
+          updatedAt,
+        ]
+      properties:
+        productId:
+          type: string
+          format: uuid
+        productName:
+          type: string
+        productType:
+          $ref: '#/components/schemas/ProductType'
+        status:
+          $ref: '#/components/schemas/ProductStatus'
+        onHandGrams:
+          $ref: '#/components/schemas/Grams'
+        reservedGrams:
+          $ref: '#/components/schemas/Grams'
+        availableGrams:
+          $ref: '#/components/schemas/Grams'
+        lowStockGrams:
+          $ref: '#/components/schemas/Grams'
+        packs:
+          type: array
+          items:
+            $ref: '#/components/schemas/InventoryPack'
+        updatedAt:
+          type: string
+          format: date-time
 
     InventoryListResponse:
       type: object
-      required: [rows]
+      required: [items]
       properties:
-        rows:
+        items:
           type: array
           items:
-            $ref: '#/components/schemas/InventoryRow'
+            $ref: '#/components/schemas/InventoryItem'
+
+    UpdateStockSettingsRequest:
+      type: object
+      required: [lowStockGrams]
+      properties:
+        lowStockGrams:
+          $ref: '#/components/schemas/Grams'
 
     InventoryMovementRequest:
       type: object
-      required: [variantId, movementType, quantityDelta, reason]
+      required: [productId, movementType]
+      description: Send exactly one of `gramsDelta` or `countedGrams`.
       properties:
-        variantId:
+        productId:
           type: string
           format: uuid
         movementType:
           type: string
           enum: [RESTOCK, ADJUSTMENT, RETURN]
-        quantityDelta:
+          description: RESTOCK adds a harvest batch. RESTOCK and RETURN must be positive.
+        gramsDelta:
           type: integer
-          description: Non-zero. Negative removes stock.
+          description: Non-zero grams. Negative removes stock (ADJUSTMENT only).
+        countedGrams:
+          $ref: '#/components/schemas/Grams'
+          description: >
+            Stock count (ADJUSTMENT only). The weighed on-hand total; the server
+            records the difference under its row lock. A matching count records nothing.
         reason:
           type: string
-          minLength: 3
           maxLength: 500
 
-    InventoryMovementResponse:
+    InventoryMovement:
       type: object
-      required: [id, variantId, movementType, quantityDelta, createdAt]
+      required: [id, productId, movementType, gramsDelta, reason, createdAt]
       properties:
         id:
           type: string
           format: uuid
-        variantId:
+        productId:
           type: string
           format: uuid
         movementType:
           type: string
           enum: [RESERVE, RELEASE, SALE, RESTOCK, ADJUSTMENT, RETURN]
-        quantityDelta:
+        gramsDelta:
           type: integer
+        reason:
+          type: string
+          nullable: true
         createdAt:
           type: string
           format: date-time
+
+    InventoryMovementListResponse:
+      type: object
+      required: [movements]
+      properties:
+        movements:
+          type: array
+          items:
+            $ref: '#/components/schemas/InventoryMovement'

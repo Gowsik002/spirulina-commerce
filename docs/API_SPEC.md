@@ -37,7 +37,7 @@ and are covered by tests, so the contract cannot drift silently.
 | Catalogue | `GET /products`, `GET /products/{slug}` |
 | Checkout | `POST /orders`, `GET /orders/{orderNumber}` |
 | Payments | payment instructions, optional proof upload, UTR submission, status lookup |
-| Admin | login/logout/me, dashboard, orders, verification, dispatch, packing, products, variants, inventory, sales report (JSON and CSV), payment proof download |
+| Admin | login/logout/me, dashboard, orders, verification, dispatch, packing, products, variants, bulk inventory (gram pools, harvests, stock counts), sales report (JSON and CSV), payment proof download |
 
 ## Payment and order rules encoded in the contract
 
