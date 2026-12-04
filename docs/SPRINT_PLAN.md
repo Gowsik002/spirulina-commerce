@@ -87,34 +87,34 @@ in parallel from Sprint 1.
 
 ### Track: Architecture (architect)
 
-- [ ] Freeze `packages/shared`: money (integer paise), order/payment statuses, DTO types.
-- [ ] Draft `docs/DATA_MODEL.md` from the requirements tables.
-- [ ] Draft `docs/API_SPEC.md` (OpenAPI) for catalogue, checkout, payment, admin.
-- [ ] Record ADR-0001: modular monolith + Fastify; ADR-0002: manual UPI verification model.
+- [x] Freeze `packages/shared`: money (integer paise), order/payment statuses, DTO types.
+- [x] Draft `docs/DATA_MODEL.md` from the requirements tables.
+- [x] Draft `docs/API_SPEC.md` (OpenAPI) for catalogue, checkout, payment, admin.
+- [x] Record ADR-0001: modular monolith + Fastify; ADR-0002: manual UPI verification model.
 
 ### Track: Backend (backend-dev)
 
-- [ ] Scaffold Fastify + TypeScript app with `/health` and `/api/v1`.
-- [ ] Add config/env schema (Zod), structured logging, error envelope.
-- [ ] Wire PostgreSQL + migration tooling; empty initial migration.
-- [ ] Add Vitest + one integration test against Postgres.
+- [x] Scaffold Fastify + TypeScript app with `/health` and `/api/v1`.
+- [x] Add config/env schema (Zod), structured logging, error envelope.
+- [x] Wire PostgreSQL + migration tooling; empty initial migration.
+- [x] Add Vitest + one integration test against Postgres.
 
 ### Track: Frontend + Design (frontend-dev, ui-designer)
 
-- [ ] Scaffold Vue 3 + TS + Vite app with router and Pinia.
-- [ ] Implement design tokens from the plan (`#174D38`, cream, sage, etc.).
+- [x] Scaffold Vue 3 + TS + Vite app with router and Pinia.
+- [x] Implement design tokens from the plan (`#174D38`, cream, sage, etc.).
 - [ ] Build responsive shell: header, footer, container, buttons, form controls.
-- [ ] Add accessible focus states and reduced-motion support.
-- [ ] Add Vitest + a component smoke test.
+- [x] Add accessible focus states and reduced-motion support.
+- [x] Add Vitest + a component smoke test.
 
 ### Track: DevOps (devops-engineer)
 
-- [ ] `docker-compose.yml` for local Postgres (healthcheck, volume).
-- [ ] Production compose skeleton: Nginx + API + Postgres.
-- [ ] Nginx config: serve static build, proxy `/api`, security headers.
-- [ ] Multi-stage Dockerfiles for API and storefront.
-- [ ] GitHub Actions CI: install → lint → typecheck → test → build.
-- [ ] Dependabot config; `.env.example`; deployment runbook stub.
+- [x] `docker-compose.yml` for local Postgres (healthcheck, volume).
+- [x] Production compose skeleton: Nginx + API + Postgres.
+- [x] Nginx config: serve static build, proxy `/api`, security headers.
+- [x] Multi-stage Dockerfiles for API and storefront.
+- [x] GitHub Actions CI: install → lint → typecheck → test → build.
+- [x] Dependabot config; `.env.example`; deployment runbook stub.
 
 ### Exit criteria
 

@@ -1,0 +1,1496 @@
+openapi: 3.0.3
+info:
+  title: Spirulina Commerce API
+  version: 0.1.0
+  description: |
+    Contract for the Spirulina direct-to-customer store. Manual UPI only: no
+    payment gateway and no automatic payment confirmation. All money values are
+    integer paise. Totals are always computed server-side.
+
+    Public order endpoints require the one-time order access token returned by
+    `POST /api/v1/orders`, sent in the `x-order-token` header.
+servers:
+  - url: /
+    description: Same-origin (Nginx serves the storefront and proxies /api)
+tags:
+  - name: Catalogue
+  - name: Checkout
+  - name: Payments
+  - name: Admin
+
+paths:
+  /api/v1/products:
+    get:
+      tags: [Catalogue]
+      summary: List active products with their active variants
+      responses:
+        '200':
+          description: Active catalogue
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductListResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/products/{slug}:
+    get:
+      tags: [Catalogue]
+      summary: Get one active product by slug
+      parameters:
+        - $ref: '#/components/parameters/Slug'
+      responses:
+        '200':
+          description: Product detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/orders:
+    post:
+      tags: [Checkout]
+      summary: Create a guest order and return payment instructions
+      description: |
+        Validates variants, availability, and prices again on the server. Creates
+        the customer, order, immutable item snapshots, and stock reservation in
+        one transaction. The returned access token is shown once.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrderRequest'
+      responses:
+        '201':
+          description: Order created, awaiting payment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateOrderResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: A variant is unavailable or its price changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/orders/{orderNumber}/payment-instructions:
+    get:
+      tags: [Payments]
+      summary: Get amount and manual UPI instructions for an order
+      parameters:
+        - $ref: '#/components/parameters/OrderNumber'
+        - $ref: '#/components/parameters/OrderToken'
+      responses:
+        '200':
+          description: Payment instructions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentInstructions'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/v1/orders/{orderNumber}/payment-submissions:
+    post:
+      tags: [Payments]
+      summary: Submit a UTR (and optional proof reference) for verification
+      description: |
+        A submission never marks the payment verified. Only an authorized admin
+        can do that after checking the actual bank or UPI transaction. A UTR can
+        be used on one order only.
+      parameters:
+        - $ref: '#/components/parameters/OrderNumber'
+        - $ref: '#/components/parameters/OrderToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitPaymentRequest'
+      responses:
+        '202':
+          description: Submission accepted for manual verification
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentSubmissionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: UTR already used, or payment already verified
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/v1/orders/{orderNumber}/status:
+    get:
+      tags: [Payments]
+      summary: Limited customer order status lookup
+      parameters:
+        - $ref: '#/components/parameters/OrderNumber'
+        - $ref: '#/components/parameters/OrderToken'
+      responses:
+        '200':
+          description: Order status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderStatusResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/v1/admin/auth/login:
+    post:
+      tags: [Admin]
+      summary: Admin login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminLoginRequest'
+      responses:
+        '200':
+          description: Session cookie set
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminLoginResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/v1/admin/auth/logout:
+    post:
+      tags: [Admin]
+      summary: End the admin session
+      security:
+        - adminSession: []
+      responses:
+        '204':
+          description: Logged out
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/admin/dashboard:
+    get:
+      tags: [Admin]
+      summary: Dashboard counts
+      security:
+        - adminSession: []
+      responses:
+        '200':
+          description: Operational counts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/admin/orders:
+    get:
+      tags: [Admin]
+      summary: Paginated order list
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PaymentStatusQuery'
+        - $ref: '#/components/parameters/FulfilmentStatusQuery'
+        - $ref: '#/components/parameters/SearchQuery'
+      responses:
+        '200':
+          description: Orders
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminOrderListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/admin/orders/{id}:
+    get:
+      tags: [Admin]
+      summary: Order detail
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Order detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/admin/orders/{id}/verify-payment:
+    post:
+      tags: [Admin]
+      summary: Verify a submitted payment after checking the bank/UPI credit
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyPaymentRequest'
+      responses:
+        '200':
+          description: Payment verified and order confirmed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: No submitted payment to verify
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /api/v1/admin/orders/{id}/reject-payment:
+    post:
+      tags: [Admin]
+      summary: Reject a submitted payment with a required reason
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RejectPaymentRequest'
+      responses:
+        '200':
+          description: Payment rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /api/v1/admin/orders/{id}/status:
+    post:
+      tags: [Admin]
+      summary: Change fulfilment status
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeFulfilmentStatusRequest'
+      responses:
+        '200':
+          description: Fulfilment status changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Transition not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /api/v1/admin/orders/{id}/dispatch:
+    post:
+      tags: [Admin]
+      summary: Record courier and consignment, then mark the order dispatched
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DispatchOrderRequest'
+      responses:
+        '201':
+          description: Dispatch recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Payment is not verified or order is not ready to dispatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /api/v1/admin/packing-summary:
+    get:
+      tags: [Admin]
+      summary: Packing totals for a batch of eligible orders
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Packing summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackingSummaryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/admin/products:
+    get:
+      tags: [Admin]
+      summary: List products, including drafts and archived
+      security:
+        - adminSession: []
+      responses:
+        '200':
+          description: Products
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Admin]
+      summary: Create a product
+      security:
+        - adminSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProductRequest'
+      responses:
+        '201':
+          description: Product created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Slug already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /api/v1/admin/products/{id}:
+    get:
+      tags: [Admin]
+      summary: Get a product by id
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Product
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Admin]
+      summary: Update a product
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProductRequest'
+      responses:
+        '200':
+          description: Product updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+    delete:
+      tags: [Admin]
+      summary: Archive a product (soft delete)
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204':
+          description: Product archived
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/admin/products/{id}/variants:
+    post:
+      tags: [Admin]
+      summary: Add a variant to a product
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateVariantRequest'
+      responses:
+        '201':
+          description: Variant created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductVariant'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: SKU or pack weight already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /api/v1/admin/variants/{id}:
+    patch:
+      tags: [Admin]
+      summary: Update a variant (price, SKU, label, active)
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateVariantRequest'
+      responses:
+        '200':
+          description: Variant updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductVariant'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+    delete:
+      tags: [Admin]
+      summary: Deactivate a variant
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204':
+          description: Variant deactivated
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/admin/inventory:
+    get:
+      tags: [Admin]
+      summary: Current finished-pack stock
+      security:
+        - adminSession: []
+      responses:
+        '200':
+          description: Inventory
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/admin/inventory/movements:
+    post:
+      tags: [Admin]
+      summary: Adjust stock with a reason
+      security:
+        - adminSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InventoryMovementRequest'
+      responses:
+        '201':
+          description: Movement recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryMovementResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+components:
+  securitySchemes:
+    adminSession:
+      type: apiKey
+      in: cookie
+      name: spirulina_admin
+
+  parameters:
+    Slug:
+      name: slug
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
+    OrderNumber:
+      name: orderNumber
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^SP-[0-9]{8}-[A-Z0-9]{4}$'
+    OrderToken:
+      name: x-order-token
+      in: header
+      required: true
+      description: One-time access token returned when the order was created.
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9_-]{43}$'
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: pageSize
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    PaymentStatusQuery:
+      name: paymentStatus
+      in: query
+      schema:
+        $ref: '#/components/schemas/PaymentStatus'
+    FulfilmentStatusQuery:
+      name: fulfilmentStatus
+      in: query
+      schema:
+        $ref: '#/components/schemas/FulfilmentStatus'
+    SearchQuery:
+      name: search
+      in: query
+      schema:
+        type: string
+        maxLength: 80
+
+  responses:
+    BadRequest:
+      description: Malformed request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Unauthorized:
+      description: Missing or invalid credentials or order token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Forbidden:
+      description: Authenticated but not allowed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    UnprocessableEntity:
+      description: Validation failed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    TooManyRequests:
+      description: Rate limit exceeded
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    InternalError:
+      description: Unexpected server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [timestamp, status, code, message, path]
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        status:
+          type: integer
+        code:
+          type: string
+        message:
+          type: string
+        path:
+          type: string
+
+    PaymentStatus:
+      type: string
+      enum:
+        [NOT_SUBMITTED, SUBMITTED_FOR_VERIFICATION, VERIFIED, REJECTED, REFUND_PENDING, REFUNDED]
+
+    FulfilmentStatus:
+      type: string
+      enum: [PAYMENT_PENDING, CONFIRMED, PACKING, READY_TO_DISPATCH, DISPATCHED, CANCELLED, ON_HOLD]
+
+    ProductType:
+      type: string
+      enum: [POWDER, FLAKES]
+
+    ProductStatus:
+      type: string
+      enum: [DRAFT, ACTIVE, ARCHIVED]
+
+    MoneyPaise:
+      type: integer
+      minimum: 0
+      description: Integer paise. Never a float.
+
+    ProductVariant:
+      type: object
+      required: [id, sku, weightGrams, packLabel, pricePaise, availableQuantity, active]
+      properties:
+        id:
+          type: string
+          format: uuid
+        sku:
+          type: string
+          pattern: '^[A-Z0-9][A-Z0-9-]{2,31}$'
+        weightGrams:
+          type: integer
+          minimum: 1
+        packLabel:
+          type: string
+          maxLength: 40
+        pricePaise:
+          $ref: '#/components/schemas/MoneyPaise'
+        availableQuantity:
+          type: integer
+          minimum: 0
+        active:
+          type: boolean
+
+    Product:
+      type: object
+      required: [id, name, slug, productType, status, variants, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 120
+        slug:
+          type: string
+          pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
+        description:
+          type: string
+          nullable: true
+          maxLength: 2000
+        productType:
+          $ref: '#/components/schemas/ProductType'
+        status:
+          $ref: '#/components/schemas/ProductStatus'
+        variants:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductVariant'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ProductListResponse:
+      type: object
+      required: [products]
+      properties:
+        products:
+          type: array
+          items:
+            $ref: '#/components/schemas/Product'
+
+    Address:
+      type: object
+      required: [line1, city, district, state, postalCode, country]
+      properties:
+        line1:
+          type: string
+          maxLength: 200
+        line2:
+          type: string
+          nullable: true
+          maxLength: 200
+        landmark:
+          type: string
+          nullable: true
+          maxLength: 120
+        city:
+          type: string
+          maxLength: 80
+        district:
+          type: string
+          maxLength: 80
+        state:
+          type: string
+          maxLength: 80
+        postalCode:
+          type: string
+          pattern: '^[1-9][0-9]{5}$'
+        country:
+          type: string
+          enum: [IN]
+
+    Customer:
+      type: object
+      required: [fullName, phone]
+      properties:
+        fullName:
+          type: string
+          maxLength: 120
+        phone:
+          type: string
+          pattern: '^[6-9][0-9]{9}$'
+        email:
+          type: string
+          format: email
+          nullable: true
+
+    CartItemInput:
+      type: object
+      required: [variantId, quantity]
+      properties:
+        variantId:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 50
+
+    CreateOrderRequest:
+      type: object
+      required: [items, customer, shippingAddress, acceptTerms]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/CartItemInput'
+        customer:
+          $ref: '#/components/schemas/Customer'
+        shippingAddress:
+          $ref: '#/components/schemas/Address'
+        customerNote:
+          type: string
+          maxLength: 500
+        acceptTerms:
+          type: boolean
+          enum: [true]
+
+    OrderAmounts:
+      type: object
+      required: [subtotalPaise, shippingPaise, discountPaise, totalPaise]
+      properties:
+        subtotalPaise:
+          $ref: '#/components/schemas/MoneyPaise'
+        shippingPaise:
+          $ref: '#/components/schemas/MoneyPaise'
+        discountPaise:
+          $ref: '#/components/schemas/MoneyPaise'
+        totalPaise:
+          $ref: '#/components/schemas/MoneyPaise'
+
+    OrderStatus:
+      type: object
+      required: [paymentStatus, fulfilmentStatus]
+      properties:
+        paymentStatus:
+          $ref: '#/components/schemas/PaymentStatus'
+        fulfilmentStatus:
+          $ref: '#/components/schemas/FulfilmentStatus'
+
+    OrderItem:
+      type: object
+      required:
+        [
+          id,
+          productName,
+          productType,
+          sku,
+          weightGrams,
+          packLabel,
+          unitPricePaise,
+          quantity,
+          lineTotalPaise,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        productName:
+          type: string
+        productType:
+          $ref: '#/components/schemas/ProductType'
+        sku:
+          type: string
+        weightGrams:
+          type: integer
+        packLabel:
+          type: string
+        unitPricePaise:
+          $ref: '#/components/schemas/MoneyPaise'
+        quantity:
+          type: integer
+        lineTotalPaise:
+          $ref: '#/components/schemas/MoneyPaise'
+
+    Shipment:
+      type: object
+      required: [courierProvider, courierName, trackingNumber, dispatchDate]
+      properties:
+        courierProvider:
+          type: string
+          enum: [INDIA_POST, PROFESSIONAL_COURIERS, OTHER]
+        courierName:
+          type: string
+        trackingNumber:
+          type: string
+        trackingUrl:
+          type: string
+          nullable: true
+        dispatchDate:
+          type: string
+          format: date
+        shippingCostPaise:
+          $ref: '#/components/schemas/MoneyPaise'
+
+    CustomerShipment:
+      type: object
+      required: [courierName, trackingNumber, dispatchDate]
+      properties:
+        courierName:
+          type: string
+        trackingNumber:
+          type: string
+        trackingUrl:
+          type: string
+          nullable: true
+        dispatchDate:
+          type: string
+          format: date
+
+    OrderSummary:
+      type: object
+      required: [id, orderNumber, amounts, status, itemCount, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        orderNumber:
+          type: string
+        amounts:
+          $ref: '#/components/schemas/OrderAmounts'
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        itemCount:
+          type: integer
+          minimum: 1
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    OrderDetail:
+      allOf:
+        - $ref: '#/components/schemas/OrderSummary'
+        - type: object
+          required: [customer, shippingAddress, items, paymentSubmittedAt]
+          properties:
+            customer:
+              $ref: '#/components/schemas/Customer'
+            shippingAddress:
+              $ref: '#/components/schemas/Address'
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/OrderItem'
+            customerNote:
+              type: string
+              nullable: true
+            paymentSubmittedAt:
+              type: string
+              format: date-time
+              nullable: true
+            shipment:
+              allOf:
+                - $ref: '#/components/schemas/Shipment'
+              nullable: true
+
+    PaymentInstructions:
+      type: object
+      required: [orderNumber, amountPaise, note]
+      properties:
+        orderNumber:
+          type: string
+        amountPaise:
+          $ref: '#/components/schemas/MoneyPaise'
+        upiVpa:
+          type: string
+          nullable: true
+        payeeName:
+          type: string
+          nullable: true
+        qrImageUrl:
+          type: string
+          format: uri
+          nullable: true
+        note:
+          type: string
+
+    CreateOrderResponse:
+      type: object
+      required: [order, accessToken, paymentInstructions]
+      properties:
+        order:
+          $ref: '#/components/schemas/OrderSummary'
+        accessToken:
+          type: string
+          description: Shown once. Send as the x-order-token header for status and payment calls.
+        paymentInstructions:
+          $ref: '#/components/schemas/PaymentInstructions'
+
+    SubmitPaymentRequest:
+      type: object
+      required: [utr]
+      properties:
+        utr:
+          type: string
+          pattern: '^[A-Z0-9]{12,22}$'
+        proofObjectKey:
+          type: string
+          maxLength: 500
+
+    PaymentSubmissionResponse:
+      type: object
+      required: [orderNumber, paymentStatus, submittedAt]
+      properties:
+        orderNumber:
+          type: string
+        paymentStatus:
+          $ref: '#/components/schemas/PaymentStatus'
+        submittedAt:
+          type: string
+          format: date-time
+        message:
+          type: string
+
+    OrderStatusResponse:
+      type: object
+      required: [orderNumber, status, paymentSubmittedAt, updatedAt]
+      properties:
+        orderNumber:
+          type: string
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        paymentSubmittedAt:
+          type: string
+          format: date-time
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+        shipment:
+          allOf:
+            - $ref: '#/components/schemas/CustomerShipment'
+          nullable: true
+
+    AdminLoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+
+    AdminLoginResponse:
+      type: object
+      required: [id, email, role]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        role:
+          type: string
+          enum: [ADMIN, ORDER_MANAGER, PACKING_STAFF, DISPATCH_STAFF]
+
+    VerifyPaymentRequest:
+      type: object
+      properties:
+        note:
+          type: string
+          maxLength: 500
+
+    RejectPaymentRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 500
+
+    ChangeFulfilmentStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: '#/components/schemas/FulfilmentStatus'
+        reason:
+          type: string
+          maxLength: 500
+
+    DispatchOrderRequest:
+      type: object
+      required: [courierProvider, courierName, trackingNumber]
+      properties:
+        courierProvider:
+          type: string
+          enum: [INDIA_POST, PROFESSIONAL_COURIERS, OTHER]
+        courierName:
+          type: string
+          minLength: 1
+          maxLength: 80
+        trackingNumber:
+          type: string
+          minLength: 4
+          maxLength: 40
+        trackingUrl:
+          type: string
+          format: uri
+        shippingCostPaise:
+          $ref: '#/components/schemas/MoneyPaise'
+        dispatchDate:
+          type: string
+          format: date
+        notes:
+          type: string
+          maxLength: 1000
+
+    AdminOrderSummary:
+      type: object
+      required: [id, orderNumber, customerName, customerPhone, amounts, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        orderNumber:
+          type: string
+        customerName:
+          type: string
+        customerPhone:
+          type: string
+        amounts:
+          $ref: '#/components/schemas/OrderAmounts'
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        createdAt:
+          type: string
+          format: date-time
+
+    AdminOrderListResponse:
+      type: object
+      required: [orders, page, pageSize, total]
+      properties:
+        orders:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminOrderSummary'
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+
+    DashboardResponse:
+      type: object
+      required: [counts]
+      properties:
+        counts:
+          type: object
+          required: [orders, awaitingPayment, packing, readyToDispatch, dispatched]
+          properties:
+            orders:
+              type: integer
+            awaitingPayment:
+              type: integer
+            packing:
+              type: integer
+            readyToDispatch:
+              type: integer
+            dispatched:
+              type: integer
+
+    PackingSummaryRow:
+      type: object
+      required: [variantId, productName, packLabel, packsRequired]
+      properties:
+        variantId:
+          type: string
+          format: uuid
+        productName:
+          type: string
+        packLabel:
+          type: string
+        packsRequired:
+          type: integer
+
+    PackingSummaryResponse:
+      type: object
+      required: [rows]
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/PackingSummaryRow'
+
+    CreateProductRequest:
+      type: object
+      required: [name, slug, productType]
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        slug:
+          type: string
+          pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
+        description:
+          type: string
+          maxLength: 2000
+        productType:
+          $ref: '#/components/schemas/ProductType'
+        status:
+          allOf:
+            - $ref: '#/components/schemas/ProductStatus'
+          default: DRAFT
+
+    UpdateProductRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        slug:
+          type: string
+          pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
+        description:
+          type: string
+          nullable: true
+        productType:
+          $ref: '#/components/schemas/ProductType'
+        status:
+          $ref: '#/components/schemas/ProductStatus'
+
+    CreateVariantRequest:
+      type: object
+      required: [sku, weightGrams, packLabel, pricePaise]
+      properties:
+        sku:
+          type: string
+          pattern: '^[A-Z0-9][A-Z0-9-]{2,31}$'
+        weightGrams:
+          type: integer
+          minimum: 1
+        packLabel:
+          type: string
+          maxLength: 40
+        pricePaise:
+          $ref: '#/components/schemas/MoneyPaise'
+        active:
+          type: boolean
+          default: true
+        initialStock:
+          type: integer
+          minimum: 0
+          default: 0
+        lowStockThreshold:
+          type: integer
+          minimum: 0
+          default: 5
+
+    UpdateVariantRequest:
+      type: object
+      properties:
+        sku:
+          type: string
+          pattern: '^[A-Z0-9][A-Z0-9-]{2,31}$'
+        weightGrams:
+          type: integer
+          minimum: 1
+        packLabel:
+          type: string
+          maxLength: 40
+        pricePaise:
+          $ref: '#/components/schemas/MoneyPaise'
+        active:
+          type: boolean
+        lowStockThreshold:
+          type: integer
+          minimum: 0
+
+    InventoryRow:
+      type: object
+      required:
+        [
+          variantId,
+          sku,
+          packLabel,
+          onHandQuantity,
+          reservedQuantity,
+          availableQuantity,
+          lowStockThreshold,
+        ]
+      properties:
+        variantId:
+          type: string
+          format: uuid
+        sku:
+          type: string
+        packLabel:
+          type: string
+        onHandQuantity:
+          type: integer
+        reservedQuantity:
+          type: integer
+        availableQuantity:
+          type: integer
+        lowStockThreshold:
+          type: integer
+        lowStock:
+          type: boolean
+
+    InventoryListResponse:
+      type: object
+      required: [rows]
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/InventoryRow'
+
+    InventoryMovementRequest:
+      type: object
+      required: [variantId, movementType, quantityDelta, reason]
+      properties:
+        variantId:
+          type: string
+          format: uuid
+        movementType:
+          type: string
+          enum: [RESTOCK, ADJUSTMENT, RETURN]
+        quantityDelta:
+          type: integer
+          description: Non-zero. Negative removes stock.
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 500
+
+    InventoryMovementResponse:
+      type: object
+      required: [id, variantId, movementType, quantityDelta, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        variantId:
+          type: string
+          format: uuid
+        movementType:
+          type: string
+          enum: [RESERVE, RELEASE, SALE, RESTOCK, ADJUSTMENT, RETURN]
+        quantityDelta:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
