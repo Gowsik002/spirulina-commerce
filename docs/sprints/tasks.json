@@ -14,10 +14,10 @@
       "task": "Freeze shared contracts (statuses, money)",
       "owner": "architect",
       "priority": "High",
-      "status": "In Progress",
-      "progress": 60,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": "Statuses and paise helpers shipped; DTOs pending"
+      "notes": "Statuses, labels, money helpers, and Zod DTOs frozen in packages/shared"
     },
     {
       "id": "S0-ARCH-02",
@@ -26,10 +26,10 @@
       "task": "Draft data model (DATA_MODEL.md)",
       "owner": "architect",
       "priority": "High",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "docs/DATA_MODEL.md: ERD, 13 tables, invariants, migration workflow"
     },
     {
       "id": "S0-ARCH-03",
@@ -38,10 +38,10 @@
       "task": "Draft OpenAPI contract (API_SPEC.md)",
       "owner": "architect",
       "priority": "High",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "docs/API_SPEC.md + docs/openapi.yaml; paths and $refs validated in CI"
     },
     {
       "id": "S0-ARCH-04",
@@ -50,10 +50,10 @@
       "task": "Record ADRs (modular monolith, manual UPI)",
       "owner": "architect",
       "priority": "Medium",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "ADR-0001 monolith, 0002 manual UPI, 0003 Drizzle, 0004 integer paise"
     },
     {
       "id": "S0-BE-01",
@@ -86,10 +86,10 @@
       "task": "Wire PostgreSQL and migrations",
       "owner": "backend-dev",
       "priority": "High",
-      "status": "Pending",
-      "progress": 0,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": ""
+      "notes": "Drizzle schema, initial migration, client, migrate CLI; integration-tested"
     },
     {
       "id": "S0-BE-04",
@@ -98,10 +98,10 @@
       "task": "Vitest and Postgres integration test",
       "owner": "backend-dev",
       "priority": "Medium",
-      "status": "In Progress",
-      "progress": 50,
+      "status": "Done",
+      "progress": 100,
       "updated": "2026-12-04",
-      "notes": "Unit tests done; integration test pending"
+      "notes": "8 API tests incl. real Postgres migration, UTR, totals, inventory, OpenAPI"
     },
     {
       "id": "S0-FE-01",
