@@ -59,6 +59,20 @@ paths:
         Validates variants, availability, and prices again on the server. Creates
         the customer, order, immutable item snapshots, and stock reservation in
         one transaction. The returned access token is shown once.
+
+        Retries: send the same `x-idempotency-key` to receive the same order
+        (with a freshly issued access token) instead of a duplicate. A replay is
+        honoured only for the identical checkout (same phone and packs), while
+        the order is unpaid and under 24 hours old; otherwise 409
+        `IDEMPOTENCY_KEY_REUSED`.
+      parameters:
+        - name: x-idempotency-key
+          in: header
+          required: false
+          description: Client-generated secret, unique per checkout attempt.
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_-]{16,64}$'
       requestBody:
         required: true
         content:
@@ -126,12 +140,14 @@ paths:
             schema:
               $ref: '#/components/schemas/SubmitPaymentRequest'
       responses:
-        '202':
-          description: Submission accepted for manual verification
+        '200':
+          description: |
+            Submission recorded. `status.paymentStatus` is
+            `SUBMITTED_FOR_VERIFICATION`, never `VERIFIED`.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PaymentSubmissionResponse'
+                $ref: '#/components/schemas/OrderStatusResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -403,12 +419,20 @@ paths:
   /api/v1/admin/packing-summary:
     get:
       tags: [Admin]
-      summary: Packing totals for a batch of eligible orders
+      summary: Packing queue and totals
+      description: |
+        Every paid order not yet dispatched (CONFIRMED, PACKING,
+        READY_TO_DISPATCH) as of the end of `date` (IST).
       security:
         - adminSession: []
       parameters:
-        - $ref: '#/components/parameters/Page'
-        - $ref: '#/components/parameters/PageSize'
+        - name: date
+          in: query
+          required: false
+          description: Business date (IST). Defaults to today.
+          schema:
+            type: string
+            format: date
       responses:
         '200':
           description: Packing summary
@@ -470,29 +494,9 @@ paths:
           $ref: '#/components/responses/UnprocessableEntity'
 
   /api/v1/admin/products/{id}:
-    get:
-      tags: [Admin]
-      summary: Get a product by id
-      security:
-        - adminSession: []
-      parameters:
-        - $ref: '#/components/parameters/Id'
-      responses:
-        '200':
-          description: Product
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Product'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
     patch:
       tags: [Admin]
-      summary: Update a product
+      summary: Update a product (archive with status ARCHIVED; there is no hard delete)
       security:
         - adminSession: []
       parameters:
@@ -518,22 +522,6 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
-    delete:
-      tags: [Admin]
-      summary: Archive a product (soft delete)
-      security:
-        - adminSession: []
-      parameters:
-        - $ref: '#/components/parameters/Id'
-      responses:
-        '204':
-          description: Product archived
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
 
   /api/v1/admin/products/{id}/variants:
     post:
@@ -574,7 +562,7 @@ paths:
   /api/v1/admin/variants/{id}:
     patch:
       tags: [Admin]
-      summary: Update a variant (price, SKU, label, active)
+      summary: Update a variant (price, SKU, label, active). Deactivate with active=false.
       security:
         - adminSession: []
       parameters:
@@ -600,22 +588,6 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
-    delete:
-      tags: [Admin]
-      summary: Deactivate a variant
-      security:
-        - adminSession: []
-      parameters:
-        - $ref: '#/components/parameters/Id'
-      responses:
-        '204':
-          description: Variant deactivated
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
 
   /api/v1/admin/inventory:
     get:
@@ -636,6 +608,27 @@ paths:
           $ref: '#/components/responses/Forbidden'
 
   /api/v1/admin/inventory/movements:
+    get:
+      tags: [Admin]
+      summary: Stock movement ledger (reserve, release, sale, restock, adjustment)
+      security:
+        - adminSession: []
+      parameters:
+        - name: variantId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Movements, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
     post:
       tags: [Admin]
       summary: Adjust stock with a reason
@@ -663,12 +656,209 @@ paths:
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
 
+  /api/v1/orders/{orderNumber}:
+    get:
+      tags: [Checkout]
+      summary: Customer order ticket (items, address, both statuses, shipment)
+      parameters:
+        - $ref: '#/components/parameters/OrderNumber'
+        - $ref: '#/components/parameters/OrderToken'
+      responses:
+        '200':
+          description: Order detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/orders/{orderNumber}/payment-proof:
+    post:
+      tags: [Payments]
+      summary: Upload an optional payment screenshot or PDF
+      description: |
+        Returns an object key to pass as `proofObjectKey` with the UTR. A proof
+        is a claim, not evidence; staff still verify against the bank record.
+        JPG, PNG, WebP or PDF, up to MAX_PROOF_BYTES (default 5 MB).
+      parameters:
+        - $ref: '#/components/parameters/OrderNumber'
+        - $ref: '#/components/parameters/OrderToken'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Stored
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [objectKey]
+                properties:
+                  objectKey:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Payment already verified
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description: File too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '415':
+          description: Unsupported file type
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /api/v1/admin/auth/me:
+    get:
+      tags: [Admin]
+      summary: Current staff session
+      security:
+        - adminSession: []
+      responses:
+        '200':
+          description: Signed-in staff member
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [admin]
+                properties:
+                  admin:
+                    type: object
+                    required: [id, email, role]
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      email:
+                        type: string
+                      role:
+                        type: string
+                        enum: [ADMIN, ORDER_MANAGER, PACKING_STAFF, DISPATCH_STAFF]
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/admin/reports/sales:
+    get:
+      tags: [Admin]
+      summary: Sales report for an IST date range (verified orders only count as revenue)
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/ReportFrom'
+        - $ref: '#/components/parameters/ReportTo'
+      responses:
+        '200':
+          description: Totals, per product type and per pack
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [from, to, totals, byProductType, byPack]
+                properties:
+                  from:
+                    type: string
+                    format: date
+                  to:
+                    type: string
+                    format: date
+                  totals:
+                    type: object
+                  byProductType:
+                    type: array
+                    items:
+                      type: object
+                  byPack:
+                    type: array
+                    items:
+                      type: object
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/admin/reports/sales.csv:
+    get:
+      tags: [Admin]
+      summary: Sales report as CSV (text cells are formula-escaped)
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/ReportFrom'
+        - $ref: '#/components/parameters/ReportTo'
+      responses:
+        '200':
+          description: CSV download
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/admin/payments/{paymentId}/proof:
+    get:
+      tags: [Admin]
+      summary: Download a customer's payment proof (staff only, never cached)
+      security:
+        - adminSession: []
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The uploaded file
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
 components:
   securitySchemes:
     adminSession:
       type: apiKey
       in: cookie
-      name: spirulina_admin
+      name: spirulina_admin_session
 
   parameters:
     Slug:
@@ -678,6 +868,20 @@ components:
       schema:
         type: string
         pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
+    ReportFrom:
+      name: from
+      in: query
+      required: true
+      schema:
+        type: string
+        format: date
+    ReportTo:
+      name: to
+      in: query
+      required: true
+      schema:
+        type: string
+        format: date
     OrderNumber:
       name: orderNumber
       in: path
@@ -1143,20 +1347,6 @@ components:
         proofObjectKey:
           type: string
           maxLength: 500
-
-    PaymentSubmissionResponse:
-      type: object
-      required: [orderNumber, paymentStatus, submittedAt]
-      properties:
-        orderNumber:
-          type: string
-        paymentStatus:
-          $ref: '#/components/schemas/PaymentStatus'
-        submittedAt:
-          type: string
-          format: date-time
-        message:
-          type: string
 
     OrderStatusResponse:
       type: object

@@ -6,7 +6,7 @@ RUN corepack enable
 WORKDIR /app
 
 COPY . .
-RUN pnpm install --no-frozen-lockfile && pnpm --filter @spirulina/storefront build
+RUN pnpm install --frozen-lockfile && pnpm --filter @spirulina/storefront build
 
 FROM nginx:1.27-alpine
 

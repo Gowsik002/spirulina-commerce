@@ -1,5 +1,9 @@
+import { sql } from 'drizzle-orm'
+import type { Config } from '../config.js'
+import type { AdminRole } from '@spirulina/shared'
+import { hashPassword, randomToken } from '../lib/security.js'
 import type { Database } from './client.js'
-import { inventory, productVariants, products } from './schema.js'
+import { adminUsers, inventory, productVariants, products } from './schema.js'
 
 interface SeedVariant {
   sku: string
@@ -155,4 +159,71 @@ export async function seedCatalog(db: Database): Promise<void> {
         .onConflictDoNothing({ target: inventory.variantId })
     }
   }
+}
+
+export const DEVELOPMENT_ADMIN_EMAIL = 'admin@spirulina.local'
+
+export interface UpsertAdminResult {
+  email: string
+  created: boolean
+  /** Set only when a password was generated here and must be shown once. */
+  generatedPassword: string | null
+}
+
+/**
+ * Create or update an admin account. Shared by the development seed and the
+ * production `admin:create` CLI. A password is never hard-coded: it comes from
+ * the caller (environment / secret store) or is generated and returned once.
+ */
+export async function upsertAdmin(
+  db: Database,
+  input: {
+    email: string
+    password?: string | undefined
+    role?: AdminRole
+    resetPassword?: boolean
+  },
+): Promise<UpsertAdminResult> {
+  const [existing] = await db
+    .select({ id: adminUsers.id })
+    .from(adminUsers)
+    .where(sql`lower(${adminUsers.email}) = lower(${input.email})`)
+    .limit(1)
+
+  if (existing && !(input.password || input.resetPassword)) {
+    return { email: input.email, created: false, generatedPassword: null }
+  }
+
+  const generatedPassword = input.password ? null : randomToken(18)
+  const passwordHash = await hashPassword(input.password ?? generatedPassword!)
+
+  if (existing) {
+    await db
+      .update(adminUsers)
+      .set({
+        passwordHash,
+        role: input.role ?? 'ADMIN',
+        active: true,
+        updatedAt: new Date(),
+      })
+      .where(sql`${adminUsers.id} = ${existing.id}`)
+    return { email: input.email, created: false, generatedPassword }
+  }
+
+  await db.insert(adminUsers).values({
+    email: input.email,
+    passwordHash,
+    role: input.role ?? 'ADMIN',
+    active: true,
+  })
+  return { email: input.email, created: true, generatedPassword }
+}
+
+export async function seedAdmin(db: Database, config: Config): Promise<UpsertAdminResult | null> {
+  if (config.NODE_ENV === 'production') return null
+
+  return upsertAdmin(db, {
+    email: config.ADMIN_EMAIL ?? DEVELOPMENT_ADMIN_EMAIL,
+    password: config.ADMIN_PASSWORD,
+  })
 }

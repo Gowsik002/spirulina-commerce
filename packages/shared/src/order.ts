@@ -1,5 +1,11 @@
 import { z } from 'zod'
-import { formatWeight, packLabelSchema, pricePaiseSchema, weightGramsSchema } from './catalog.js'
+import {
+  formatWeight,
+  inventoryItemSchema,
+  packLabelSchema,
+  pricePaiseSchema,
+  weightGramsSchema,
+} from './catalog.js'
 import {
   isoDateSchema,
   isoDateTimeSchema,
@@ -12,6 +18,7 @@ import {
   uuidSchema,
 } from './common.js'
 import {
+  adminRoleSchema,
   courierProviderSchema,
   fulfilmentStatusSchema,
   paymentStatusSchema,
@@ -153,7 +160,9 @@ export const paymentInstructionsSchema = z.object({
   amountPaise: pricePaiseSchema,
   upiVpa: z.string().max(120).nullable(),
   payeeName: z.string().max(120).nullable(),
-  qrImageUrl: z.string().url().nullable(),
+  qrImageUrl: z.string().max(100_000).nullable(),
+  upiUri: z.string().max(1000).nullable(),
+  qrSvg: z.string().max(100_000).nullable(),
   note: z.string().max(500),
 })
 
@@ -169,7 +178,15 @@ export type CreateOrderResponse = z.infer<typeof createOrderResponseSchema>
 
 export const submitPaymentSchema = z.object({
   utr: utrSchema,
-  proofObjectKey: z.string().trim().min(1).max(500).optional(),
+  // Only the server-issued key shape from POST /payment-proof: <uuid>.<ext>.
+  proofObjectKey: z
+    .string()
+    .trim()
+    .regex(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|png|webp|pdf)$/,
+      'Upload the proof again',
+    )
+    .optional(),
 })
 
 export type SubmitPaymentInput = z.infer<typeof submitPaymentSchema>
@@ -225,7 +242,10 @@ export type DispatchOrderInput = z.infer<typeof dispatchOrderSchema>
 export const adminOrderListQuerySchema = paginationQuerySchema.extend({
   paymentStatus: paymentStatusSchema.optional(),
   fulfilmentStatus: fulfilmentStatusSchema.optional(),
+  courierProvider: courierProviderSchema.optional(),
   search: z.string().trim().max(80).optional(),
+  from: isoDateSchema.optional(),
+  to: isoDateSchema.optional(),
 })
 
 export type AdminOrderListQuery = z.infer<typeof adminOrderListQuerySchema>
@@ -236,6 +256,187 @@ export const adminLoginSchema = z.object({
 })
 
 export type AdminLoginInput = z.infer<typeof adminLoginSchema>
+
+export const adminSessionSchema = z.object({
+  id: uuidSchema,
+  email: z.string().email().max(254),
+  role: adminRoleSchema,
+})
+
+export type AdminSession = z.infer<typeof adminSessionSchema>
+
+export const adminAuthResponseSchema = z.object({
+  admin: adminSessionSchema,
+  expiresAt: isoDateTimeSchema,
+})
+
+export type AdminAuthResponse = z.infer<typeof adminAuthResponseSchema>
+
+export const adminOrderSummarySchema = orderSummarySchema.extend({
+  customerName: z.string().min(1).max(120),
+  customerPhone: z.string().min(10).max(15),
+  paymentSubmittedAt: isoDateTimeSchema.nullable(),
+  totalPacks: z.number().int().min(0),
+  totalWeightGrams: z.number().int().min(0),
+})
+
+export type AdminOrderSummary = z.infer<typeof adminOrderSummarySchema>
+
+export const adminOrderListResponseSchema = z.object({
+  orders: z.array(adminOrderSummarySchema),
+  pagination: z.object({
+    page: z.number().int().min(1),
+    pageSize: z.number().int().min(1),
+    total: z.number().int().min(0),
+    totalPages: z.number().int().min(0),
+  }),
+})
+
+export type AdminOrderListResponse = z.infer<typeof adminOrderListResponseSchema>
+
+export const adminPaymentAttemptSchema = z.object({
+  id: uuidSchema,
+  amountPaise: pricePaiseSchema,
+  utr: z.string().nullable(),
+  proofObjectKey: z.string().nullable(),
+  status: paymentStatusSchema,
+  submittedAt: isoDateTimeSchema,
+  verifiedAt: isoDateTimeSchema.nullable(),
+  verifiedByEmail: z.string().nullable(),
+  rejectionReason: z.string().nullable(),
+})
+
+export type AdminPaymentAttempt = z.infer<typeof adminPaymentAttemptSchema>
+
+export const adminStatusHistorySchema = z.object({
+  id: uuidSchema,
+  kind: z.enum(['PAYMENT', 'FULFILMENT']),
+  fromStatus: z.string().nullable(),
+  toStatus: z.string(),
+  reason: z.string().nullable(),
+  changedByEmail: z.string().nullable(),
+  createdAt: isoDateTimeSchema,
+})
+
+export type AdminStatusHistory = z.infer<typeof adminStatusHistorySchema>
+
+export const adminOrderDetailSchema = adminOrderSummarySchema.extend({
+  customer: z.object({
+    id: uuidSchema,
+    fullName: z.string(),
+    phone: z.string(),
+    email: z.string().nullable(),
+  }),
+  shippingAddress: addressSchema,
+  items: z.array(orderItemSchema),
+  customerNote: z.string().nullable(),
+  payments: z.array(adminPaymentAttemptSchema),
+  shipment: shipmentSchema
+    .extend({
+      id: uuidSchema,
+      dispatchedByEmail: z.string().nullable(),
+      notes: z.string().nullable(),
+      createdAt: isoDateTimeSchema,
+    })
+    .nullable(),
+  statusHistory: z.array(adminStatusHistorySchema),
+  createdAt: isoDateTimeSchema,
+})
+
+export type AdminOrderDetail = z.infer<typeof adminOrderDetailSchema>
+
+export const adminDashboardSchema = z.object({
+  cards: z.object({
+    newOrders: z.number().int().min(0),
+    paymentsToVerify: z.number().int().min(0),
+    confirmedOrders: z.number().int().min(0),
+    toPack: z.number().int().min(0),
+    readyToDispatch: z.number().int().min(0),
+    dispatchedToday: z.number().int().min(0),
+  }),
+  pendingPaymentValuePaise: pricePaiseSchema,
+  recentOrders: z.array(adminOrderSummarySchema),
+  lowStock: z.array(inventoryItemSchema),
+})
+
+export type AdminDashboard = z.infer<typeof adminDashboardSchema>
+
+export const packingSummaryItemSchema = z.object({
+  sku: z.string(),
+  productName: z.string(),
+  packLabel: z.string(),
+  quantity: z.number().int().min(1),
+  totalWeightGrams: z.number().int().min(1),
+})
+
+export const packingSummaryOrderSchema = z.object({
+  orderNumber: orderNumberSchema,
+  customerName: z.string(),
+  customerPhone: z.string(),
+  totalPacks: z.number().int().min(1),
+  totalWeightGrams: z.number().int().min(1),
+  items: z.array(packingSummaryItemSchema),
+})
+
+export const packingSummaryResponseSchema = z.object({
+  date: isoDateSchema,
+  orders: z.array(packingSummaryOrderSchema),
+  totals: z.object({
+    orders: z.number().int().min(0),
+    packs: z.number().int().min(0),
+    weightGrams: z.number().int().min(0),
+  }),
+})
+
+export type PackingSummaryResponse = z.infer<typeof packingSummaryResponseSchema>
+
+export const salesReportQuerySchema = z.object({
+  from: isoDateSchema,
+  to: isoDateSchema,
+})
+
+export type SalesReportQuery = z.infer<typeof salesReportQuerySchema>
+
+export const salesReportResponseSchema = z.object({
+  from: isoDateSchema,
+  to: isoDateSchema,
+  totals: z.object({
+    orders: z.number().int().min(0),
+    verifiedOrders: z.number().int().min(0),
+    revenuePaise: pricePaiseSchema,
+    shippingPaise: pricePaiseSchema,
+    cancelledOrders: z.number().int().min(0),
+  }),
+  byProductType: z.array(
+    z.object({
+      productType: productTypeSchema,
+      orders: z.number().int().min(0),
+      packs: z.number().int().min(0),
+      revenuePaise: pricePaiseSchema,
+    }),
+  ),
+  byPack: z.array(
+    z.object({
+      sku: z.string(),
+      productName: z.string(),
+      packLabel: z.string(),
+      packs: z.number().int().min(0),
+      revenuePaise: pricePaiseSchema,
+    }),
+  ),
+})
+
+export type SalesReportResponse = z.infer<typeof salesReportResponseSchema>
+
+export const shippingEstimateSchema = z.object({
+  subtotalPaise: pricePaiseSchema,
+  shippingPaise: pricePaiseSchema,
+  totalPaise: pricePaiseSchema,
+  freeShippingThresholdPaise: pricePaiseSchema.nullable(),
+  note: z.string(),
+})
+
+export type ShippingEstimate = z.infer<typeof shippingEstimateSchema>
 
 const STATUS_ORDER: Record<FulfilmentStatus, number> = {
   PAYMENT_PENDING: 0,
@@ -249,7 +450,10 @@ const STATUS_ORDER: Record<FulfilmentStatus, number> = {
 
 export function canTransitionFulfilment(from: FulfilmentStatus, to: FulfilmentStatus): boolean {
   if (from === to) return false
-  if (to === 'ON_HOLD' || to === 'CANCELLED') return from !== 'DISPATCHED'
+  // DISPATCHED and CANCELLED are terminal: a cancelled order has already
+  // released its stock reservation and must never be revived or re-cancelled.
+  if (from === 'DISPATCHED' || from === 'CANCELLED') return false
+  if (to === 'ON_HOLD' || to === 'CANCELLED') return true
   return STATUS_ORDER[to] === STATUS_ORDER[from] + 1
 }
 

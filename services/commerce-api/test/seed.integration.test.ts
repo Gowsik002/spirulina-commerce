@@ -1,6 +1,6 @@
+import { testConfig as testConfigForDatabase } from './test-config.js'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { Config } from '../src/config'
 import { createDatabase } from '../src/db/client'
 import { runMigrations } from '../src/db/migrate'
 import { inventory, productVariants, products } from '../src/db/schema'
@@ -12,14 +12,7 @@ const describeWithDatabase = testDatabaseUrl ? describe : describe.skip
 type Database = ReturnType<typeof createDatabase>['db']
 type Pool = ReturnType<typeof createDatabase>['pool']
 
-const testConfig: Config = {
-  NODE_ENV: 'test',
-  API_PORT: 3000,
-  API_HOST: '127.0.0.1',
-  LOG_LEVEL: 'silent',
-  STORE_ORIGIN: 'http://localhost:5173',
-  DATABASE_URL: testDatabaseUrl,
-}
+const testConfig = testConfigForDatabase(testDatabaseUrl)
 
 let db!: Database
 let pool!: Pool

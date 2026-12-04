@@ -110,6 +110,26 @@ export const adminUsers = pgTable(
   ],
 )
 
+export const adminSessions = pgTable(
+  'admin_sessions',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    adminId: uuid()
+      .notNull()
+      .references(() => adminUsers.id, { onDelete: 'cascade' }),
+    tokenHash: varchar({ length: 64 }).notNull(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    ipAddress: varchar({ length: 45 }),
+    userAgent: varchar({ length: 300 }),
+    createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('admin_sessions_token_hash_idx').on(table.tokenHash),
+    index('admin_sessions_admin_idx').on(table.adminId),
+    index('admin_sessions_expires_at_idx').on(table.expiresAt),
+  ],
+)
+
 export const products = pgTable(
   'products',
   {
@@ -195,6 +215,7 @@ export const orders = pgTable(
     customerPhone: varchar({ length: 15 }).notNull(),
     customerEmail: varchar({ length: 254 }),
     accessTokenHash: varchar({ length: 64 }).notNull(),
+    checkoutIdempotencyKey: varchar({ length: 64 }),
     shippingAddress: jsonb().$type<Address>().notNull(),
     subtotalPaise: integer().notNull(),
     shippingPaise: integer().default(0).notNull(),
@@ -207,6 +228,9 @@ export const orders = pgTable(
   },
   (table) => [
     uniqueIndex('orders_order_number_idx').on(table.orderNumber),
+    uniqueIndex('orders_checkout_idempotency_key_idx')
+      .on(table.checkoutIdempotencyKey)
+      .where(sql`${table.checkoutIdempotencyKey} is not null`),
     index('orders_customer_idx').on(table.customerId),
     index('orders_payment_status_idx').on(table.paymentStatus),
     index('orders_fulfilment_status_idx').on(table.fulfilmentStatus),
@@ -476,8 +500,17 @@ export const orderStatusHistoryRelations = relations(orderStatusHistory, ({ one 
   }),
 }))
 
+export const adminSessionsRelations = relations(adminSessions, ({ one }) => ({
+  admin: one(adminUsers, {
+    fields: [adminSessions.adminId],
+    references: [adminUsers.id],
+  }),
+}))
+
 export type AdminUserRow = typeof adminUsers.$inferSelect
 export type NewAdminUserRow = typeof adminUsers.$inferInsert
+export type AdminSessionRow = typeof adminSessions.$inferSelect
+export type NewAdminSessionRow = typeof adminSessions.$inferInsert
 export type ProductRow = typeof products.$inferSelect
 export type NewProductRow = typeof products.$inferInsert
 export type ProductVariantRow = typeof productVariants.$inferSelect
