@@ -21,6 +21,15 @@ and are covered by tests, so the contract cannot drift silently.
 - Admin calls use an HTTP-only session cookie. Authorization is enforced on
   the server for every protected route.
 
+## Catalogue responses
+
+- `GET /products` returns only `ACTIVE` products that have at least one active
+  variant. Draft, archived, and variant-less products are hidden.
+- Each product carries only its active variants, sorted by weight.
+- `availableQuantity` is `on_hand - reserved`, floored at zero.
+- `GET /products/{slug}` returns the same shape, or `404 PRODUCT_NOT_FOUND`.
+  An invalid slug returns `400 INVALID_SLUG`.
+
 ## Endpoint groups
 
 | Group | Endpoints |

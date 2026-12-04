@@ -2,15 +2,43 @@ import cors from '@fastify/cors'
 import helmet from '@fastify/helmet'
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify'
 import type { Config } from './config.js'
+import { createDatabase, type Database, type DatabasePool } from './db/client.js'
+import { catalogRoutes } from './modules/catalog/catalog.routes.js'
 
-export async function buildApp(config: Config): Promise<FastifyInstance> {
+export interface AppDependencies {
+  db?: Database
+  pool?: DatabasePool
+}
+
+export async function buildApp(
+  config: Config,
+  dependencies: AppDependencies = {},
+): Promise<FastifyInstance> {
   const app = Fastify({ logger: { level: config.LOG_LEVEL } })
+  let ownedPool: DatabasePool | undefined = undefined
+
+  let db = dependencies.db
+  if (!db && config.DATABASE_URL) {
+    const connection = createDatabase(config)
+    db = connection.db
+    ownedPool = connection.pool
+  }
 
   await app.register(helmet)
   await app.register(cors, {
     origin: config.STORE_ORIGIN,
     credentials: true,
   })
+
+  if (ownedPool) {
+    app.addHook('onClose', async () => {
+      await ownedPool?.end()
+    })
+  }
+
+  if (db) {
+    await app.register(catalogRoutes, { prefix: '/api/v1', db })
+  }
 
   app.get('/health', async () => ({ status: 'ok', uptime: process.uptime() }))
 
