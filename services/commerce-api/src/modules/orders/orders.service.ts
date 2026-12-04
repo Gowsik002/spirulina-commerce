@@ -260,15 +260,10 @@ export async function createOrder(
     let customerId: string
 
     if (existingCustomer) {
+      // Anonymous checkout must not rewrite a stored customer's identity: the
+      // phone is unverified. Name and email given here live on the order
+      // snapshot (customerName / customerEmail) only.
       customerId = existingCustomer.id
-      await tx
-        .update(customers)
-        .set({
-          fullName: input.customer.fullName,
-          email: input.customer.email ?? null,
-          updatedAt: new Date(),
-        })
-        .where(eq(customers.id, customerId))
     } else {
       const [created] = await tx
         .insert(customers)

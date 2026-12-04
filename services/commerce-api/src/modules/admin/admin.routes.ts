@@ -61,6 +61,8 @@ function requireRole(
   return true
 }
 
+const PACKING_STAFF_STATUSES: ReadonlySet<string> = new Set(['PACKING', 'READY_TO_DISPATCH'])
+
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export function csvCell(value: unknown): string {
@@ -141,6 +143,15 @@ export async function adminRoutes(
   app.post<{ Params: { id: string } }>('/orders/:id/status', async (request, reply) => {
     if (!requireRole(request, reply, ['ADMIN', 'ORDER_MANAGER', 'PACKING_STAFF'])) return
     const parsed = changeFulfilmentStatusSchema.safeParse(request.body)
+    // Packing staff move orders through the packing bench only; holds and
+    // cancellations (which release stock) need an order manager or admin.
+    if (
+      parsed.success &&
+      !PACKING_STAFF_STATUSES.has(parsed.data.status) &&
+      !requireRole(request, reply, ['ADMIN', 'ORDER_MANAGER'])
+    ) {
+      return
+    }
 
     if (!parsed.success) {
       return sendError(reply, request, 400, 'INVALID_INPUT', 'Choose a valid next status.')

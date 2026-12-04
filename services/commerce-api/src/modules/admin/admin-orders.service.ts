@@ -209,11 +209,13 @@ export async function getAdminOrderDetail(
     paymentSubmittedAt: order.payments[0]?.submittedAt.toISOString() ?? null,
     createdAt: order.createdAt.toISOString(),
     updatedAt: order.updatedAt.toISOString(),
+    // Contact details as given on this order (snapshot), not the shared
+    // customer row, which an anonymous checkout cannot change.
     customer: {
       id: order.customer.id,
-      fullName: order.customer.fullName,
-      phone: order.customer.phone,
-      email: order.customer.email,
+      fullName: order.customerName,
+      phone: order.customerPhone,
+      email: order.customerEmail,
     },
     shippingAddress: order.shippingAddress,
     items: order.items.map((item) => ({

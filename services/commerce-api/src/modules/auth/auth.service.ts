@@ -4,9 +4,15 @@ import type { Config } from '../../config.js'
 import type { Database } from '../../db/client.js'
 import { adminSessions, adminUsers } from '../../db/schema.js'
 import { AppError } from '../../lib/http-errors.js'
-import { randomToken, sha256, verifyPassword } from '../../lib/security.js'
+import { hashPassword, randomToken, sha256, verifyPassword } from '../../lib/security.js'
 
 export const ADMIN_COOKIE = 'spirulina_admin_session'
+
+let dummyHash: Promise<string> | undefined
+function dummyPasswordHash(): Promise<string> {
+  dummyHash ??= hashPassword(randomToken(24))
+  return dummyHash
+}
 
 export interface LoginResult {
   admin: AdminSession
@@ -27,13 +33,11 @@ export async function loginAdmin(
     .where(sql`lower(${adminUsers.email}) = lower(${email})`)
     .limit(1)
 
-  if (!admin || !admin.active) {
-    throw new AppError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.')
-  }
+  // Always run one scrypt verification so an unknown or inactive email takes
+  // as long as a wrong password (no account enumeration by timing).
+  const valid = await verifyPassword(password, admin?.passwordHash ?? (await dummyPasswordHash()))
 
-  const valid = await verifyPassword(password, admin.passwordHash)
-
-  if (!valid) {
+  if (!admin || !admin.active || !valid) {
     throw new AppError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.')
   }
 

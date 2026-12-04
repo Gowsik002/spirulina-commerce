@@ -6,8 +6,14 @@ import { useRoute } from 'vue-router'
 import StatusStamp from '../../components/StatusStamp.vue'
 import { formatDate, formatDateTime, formatMoney, packDescription, statusTone } from '../../lib/api'
 import { adminApi } from '../../lib/admin'
+import { useAdminStore } from '../../stores/admin'
 
 const route = useRoute()
+const adminStore = useAdminStore()
+// Mirrors the API: holds and cancellations need an order manager or admin.
+const canHoldOrCancel = computed(() =>
+  ['ADMIN', 'ORDER_MANAGER'].includes(adminStore.admin?.role ?? ''),
+)
 const order = ref<AdminOrderDetail | null>(null)
 const loading = ref(true)
 const error = ref<string | null>(null)
@@ -419,6 +425,7 @@ onMounted(load)
 
               <div
                 v-if="
+                  canHoldOrCancel &&
                   order.status.fulfilmentStatus !== 'DISPATCHED' &&
                   order.status.fulfilmentStatus !== 'CANCELLED'
                 "

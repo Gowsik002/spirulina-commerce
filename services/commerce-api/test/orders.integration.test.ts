@@ -347,6 +347,41 @@ describeWithDatabase('orders, payments and admin operations', () => {
       expect(response.json()).toMatchObject({ code: 'INVALID_IDEMPOTENCY_KEY' })
     })
 
+    it('does not let an anonymous checkout rewrite a stored customer', async () => {
+      const first = orderBody([{ variantId: powder100, quantity: 1 }])
+      expect(
+        (await app.inject({ method: 'POST', url: '/api/v1/orders', payload: first })).statusCode,
+      ).toBe(201)
+
+      const impostor = {
+        ...orderBody([{ variantId: powder100, quantity: 1 }]),
+        customer: {
+          fullName: 'Someone Else',
+          phone: first.customer.phone,
+          email: 'x@example.test',
+        },
+      }
+      const second = await app.inject({ method: 'POST', url: '/api/v1/orders', payload: impostor })
+      expect(second.statusCode).toBe(201)
+
+      const { rows } = await pool.query('select full_name, email from customers where phone = $1', [
+        first.customer.phone,
+      ])
+      expect(rows).toEqual([{ full_name: 'Test Buyer', email: 'buyer@example.test' }])
+
+      // The second order still carries the details its buyer typed.
+      const cookie = await login(app, ADMIN)
+      const detail = await app.inject({
+        method: 'GET',
+        url: `/api/v1/admin/orders/${second.json().order.id}`,
+        headers: { cookie },
+      })
+      expect(detail.json().customer).toMatchObject({
+        fullName: 'Someone Else',
+        email: 'x@example.test',
+      })
+    })
+
     it('requires the order access token to read an order', async () => {
       const order = await placeOrder(app, [{ variantId: powder100, quantity: 1 }])
       for (const headers of [{}, { 'x-order-token': 'not-the-token' }]) {
@@ -494,6 +529,42 @@ describeWithDatabase('orders, payments and admin operations', () => {
 
       const response = await adminPost(app, cookie, `/orders/${order.id}/verify-payment`)
       expect(response.statusCode).toBe(403)
+    })
+
+    it('lets packing staff pack but not hold or cancel orders', async () => {
+      const order = await placeOrder(app, [{ variantId: powder100, quantity: 1 }])
+      await submitUtr(app, order, '133456789012')
+      const admin = await login(app, ADMIN)
+      await adminPost(app, admin, `/orders/${order.id}/verify-payment`)
+
+      const packer = await login(app, PACKER)
+      for (const status of ['CANCELLED', 'ON_HOLD']) {
+        const response = await adminPost(app, packer, `/orders/${order.id}/status`, { status })
+        expect(response.statusCode, status).toBe(403)
+      }
+      const packing = await adminPost(app, packer, `/orders/${order.id}/status`, {
+        status: 'PACKING',
+      })
+      expect(packing.statusCode).toBe(200)
+      expect(await stockOf(powder100)).toEqual({ onHand: 10, reserved: 1 })
+    })
+
+    it('rejects unknown emails as slowly as wrong passwords', async () => {
+      const time = async (email: string) => {
+        const started = performance.now()
+        const response = await app.inject({
+          method: 'POST',
+          url: '/api/v1/admin/auth/login',
+          payload: { email, password: 'wrong-password-123' },
+        })
+        expect(response.statusCode).toBe(401)
+        return performance.now() - started
+      }
+      await time(ADMIN.email) // warm the dummy hash
+      const known = await time(ADMIN.email)
+      const unknown = await time('nobody@example.test')
+      // Both paths run one scrypt; allow generous jitter.
+      expect(unknown).toBeGreaterThan(known * 0.5)
     })
 
     it('answers malformed record ids with 404 instead of a server error', async () => {
