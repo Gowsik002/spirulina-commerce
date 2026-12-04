@@ -1,0 +1,6 @@
+# Regenerate the sprint tracker when its source changes, then stage it.
+if git diff --cached --name-only | grep -q '^docs/sprints/tasks.json$' || [ ! -f docs/Sprint_Tracker.xlsx ]; then
+  python scripts/generate_sprint_tracker.py && git add docs/Sprint_Tracker.xlsx
+fi
+
+pnpm lint-staged
