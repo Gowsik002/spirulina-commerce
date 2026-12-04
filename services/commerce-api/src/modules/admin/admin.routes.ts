@@ -11,7 +11,9 @@ import {
   rejectPaymentSchema,
   salesReportQuerySchema,
   updateProductSchema,
+  updateStockSettingsSchema,
   updateVariantSchema,
+  uuidSchema,
   verifyPaymentSchema,
   type AdminRole,
 } from '@spirulina/shared'
@@ -29,6 +31,7 @@ import {
   listInventory,
   listInventoryMovements,
   updateProduct,
+  updateStockSettings,
   updateVariant,
 } from './admin-catalog.service.js'
 import {
@@ -250,7 +253,7 @@ export async function adminRoutes(
     }
 
     reply.code(201)
-    return createVariant(db, request.params.id, parsed.data, request.admin!.id)
+    return createVariant(db, request.params.id, parsed.data)
   })
 
   app.patch<{ Params: { id: string } }>('/variants/:id', async (request, reply) => {
@@ -272,13 +275,34 @@ export async function adminRoutes(
 
   app.get('/inventory', async () => listInventory(db))
 
-  app.get('/inventory/movements', async (request) => {
-    const variantId =
-      typeof request.query === 'object' && request.query && 'variantId' in request.query
-        ? String(request.query.variantId)
-        : undefined
+  app.get<{ Querystring: { productId?: string } }>(
+    '/inventory/movements',
+    async (request, reply) => {
+      const raw = request.query.productId
+      if (raw === undefined || raw === '') return listInventoryMovements(db)
+      const productId = uuidSchema.safeParse(raw)
+      if (!productId.success) {
+        return sendError(reply, request, 400, 'INVALID_INPUT', 'productId must be a UUID.')
+      }
+      return listInventoryMovements(db, productId.data)
+    },
+  )
 
-    return listInventoryMovements(db, variantId ? [variantId] : undefined)
+  app.patch<{ Params: { productId: string } }>('/inventory/:productId', async (request, reply) => {
+    if (!requireRole(request, reply, ['ADMIN', 'ORDER_MANAGER'])) return
+    const parsed = updateStockSettingsSchema.safeParse(request.body)
+
+    if (!parsed.success) {
+      return sendError(
+        reply,
+        request,
+        400,
+        'INVALID_INPUT',
+        parsed.error.issues[0]?.message ?? 'Check the stock settings.',
+      )
+    }
+
+    return updateStockSettings(db, request.params.productId, parsed.data)
   })
 
   app.post('/inventory/movements', async (request, reply) => {

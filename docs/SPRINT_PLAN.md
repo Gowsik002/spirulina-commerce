@@ -179,7 +179,7 @@ in parallel from Sprint 1.
 - Orders created vs. orders verified (payment conversion).
 - Time from order to dispatch.
 - Pending payment value and rejected payments.
-- Low-stock variants.
+- Low-stock products (bulk grams below the alert level).
 - CI green rate and PR lead time (delivery health).
 
 ---

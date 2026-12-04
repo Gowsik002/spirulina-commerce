@@ -24,7 +24,8 @@ Couriers.
 - Payment is manual UPI only. No gateway, no automatic confirmation.
 - A UTR or screenshot is not proof. Only an admin can mark a payment verified.
 - Payment status and fulfilment status are separate.
-- Stock is finished-pack stock, reserved when an order is placed.
+- Stock is one bulk pool per product in grams (harvests are added in kg); packs are
+  filled to order from it. Grams are reserved when an order is placed (ADR-0005).
 - Shipping is a server-side rule, never a browser-supplied total.
 - Order lookup uses the order number plus the access token issued at checkout.
 - Customer contact is by phone/email supplied at checkout; no accounts.

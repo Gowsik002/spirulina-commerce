@@ -15,6 +15,20 @@
       "when": 1796381553736,
       "tag": "0001_messy_gorgon",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796390963400,
+      "tag": "0002_bulk_product_stock",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796390969647,
+      "tag": "0003_drop_pack_inventory",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AdminProduct, ProductStatus, ProductType } from '@spirulina/shared'
 import { onMounted, reactive, ref } from 'vue'
-import { formatMoney } from '../../lib/api'
+import { formatMoney, formatStockWeight } from '../../lib/api'
 import { adminApi } from '../../lib/admin'
 
 interface ProductEdit {
@@ -15,7 +15,6 @@ interface ProductEdit {
 interface VariantEdit {
   priceRupees: string
   active: boolean
-  lowStockThreshold: number
 }
 
 interface PackForm {
@@ -23,8 +22,6 @@ interface PackForm {
   weightGrams: number
   packLabel: string
   priceRupees: string
-  initialStock: number
-  lowStockThreshold: number
 }
 
 const products = ref<AdminProduct[]>([])
@@ -59,7 +56,6 @@ function hydrate(list: AdminProduct[]) {
       variantEdits[variant.id] = {
         priceRupees: (variant.pricePaise / 100).toFixed(2),
         active: variant.active,
-        lowStockThreshold: variant.lowStockThreshold,
       }
     })
     packForms[product.id] = {
@@ -67,8 +63,6 @@ function hydrate(list: AdminProduct[]) {
       weightGrams: 100,
       packLabel: '',
       priceRupees: '',
-      initialStock: 0,
-      lowStockThreshold: 5,
     }
   })
 }
@@ -119,7 +113,6 @@ async function saveVariant(variantId: string) {
     await adminApi.updateVariant(variantId, {
       pricePaise,
       active: edit.active,
-      lowStockThreshold: edit.lowStockThreshold,
     })
     notice.value = 'Pack saved.'
     await load()
@@ -166,8 +159,6 @@ async function addPack(product: AdminProduct) {
       packLabel: form.packLabel,
       pricePaise: Math.round(Number(form.priceRupees) * 100),
       active: true,
-      initialStock: Number(form.initialStock),
-      lowStockThreshold: Number(form.lowStockThreshold),
     })
     notice.value = `Pack ${form.sku} created.`
     await load()
@@ -312,9 +303,8 @@ onMounted(load)
               <th scope="col">SKU</th>
               <th scope="col">Pack</th>
               <th scope="col">Weight</th>
-              <th scope="col">Available</th>
+              <th scope="col">Can fill</th>
               <th scope="col">Price ₹</th>
-              <th scope="col">Low at</th>
               <th scope="col">Active</th>
               <th scope="col"><span class="sr-only">Save</span></th>
             </tr>
@@ -332,16 +322,6 @@ onMounted(load)
                   class="mini-input"
                   inputmode="decimal"
                   :aria-label="`Price for ${variant.sku}`"
-                />
-              </td>
-              <td>
-                <input
-                  v-if="variantEdits[variant.id]"
-                  v-model.number="variantEdits[variant.id]!.lowStockThreshold"
-                  class="mini-input mini-input--narrow"
-                  type="number"
-                  min="0"
-                  :aria-label="`Low stock threshold for ${variant.sku}`"
                 />
               </td>
               <td>
@@ -402,30 +382,17 @@ onMounted(load)
               required
             />
           </div>
-          <div class="field">
-            <label :for="`stock-${product.id}`">Initial stock</label>
-            <input
-              :id="`stock-${product.id}`"
-              v-model.number="packForms[product.id]!.initialStock"
-              type="number"
-              min="0"
-            />
-          </div>
-          <div class="field">
-            <label :for="`low-${product.id}`">Low threshold</label>
-            <input
-              :id="`low-${product.id}`"
-              v-model.number="packForms[product.id]!.lowStockThreshold"
-              type="number"
-              min="0"
-            />
-          </div>
           <button class="button button--small" type="submit" :disabled="busy === product.id">
             Add pack
           </button>
         </form>
       </details>
 
+      <p class="product-foot">
+        {{ formatStockWeight(product.stock.availableGrams) }} free in bulk stock; packs are filled
+        from it.
+        <RouterLink class="text-link" :to="{ name: 'admin-inventory' }">Add harvest</RouterLink>
+      </p>
       <p class="product-foot">
         Current prices:
         {{ product.variants.map((v) => `${v.packLabel} ${formatMoney(v.pricePaise)}`).join(' · ') }}
@@ -601,10 +568,6 @@ th {
   border: 1px solid var(--line);
   background: white;
   font-size: var(--step--1);
-}
-
-.mini-input--narrow {
-  width: 64px;
 }
 
 .text-link {

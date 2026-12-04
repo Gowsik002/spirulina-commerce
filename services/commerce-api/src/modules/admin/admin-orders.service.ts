@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, ilike, inArray, lte, ne, or, sql, sum } from 'drizzle-orm'
+import { and, count, desc, eq, gte, ilike, inArray, lte, ne, or, sum } from 'drizzle-orm'
 import {
   canTransitionFulfilment,
   type AdminDashboard,
@@ -16,17 +16,17 @@ import type { Database } from '../../db/client.js'
 import {
   adminUsers,
   auditLogs,
-  inventory,
-  inventoryMovements,
   orderItems,
-  orderStatusHistory,
   orders,
+  orderStatusHistory,
   payments,
-  productVariants,
-  products,
+  productStock,
   shipments,
+  stockMovements,
+  type OrderItemRow,
 } from '../../db/schema.js'
 import { AppError } from '../../lib/http-errors.js'
+import { loadInventoryItems } from '../inventory/stock.js'
 
 function toAdminSummary(
   order: typeof orders.$inferSelect,
@@ -461,40 +461,48 @@ async function releaseReservation(
 ): Promise<void> {
   const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, orderId))
 
-  for (const item of items) {
-    if (!item.variantId) continue
-
+  for (const [productId, grams] of gramsByProduct(items)) {
     const [stock] = await tx
       .select()
-      .from(inventory)
-      .where(eq(inventory.variantId, item.variantId))
+      .from(productStock)
+      .where(eq(productStock.productId, productId))
       .limit(1)
       .for('update')
 
     if (!stock) continue
 
-    const release = Math.min(stock.reservedQuantity, item.quantity)
+    const release = Math.min(stock.reservedGrams, grams)
 
     if (release <= 0) continue
 
     await tx
-      .update(inventory)
-      .set({
-        reservedQuantity: stock.reservedQuantity - release,
-        updatedAt: new Date(),
-      })
-      .where(eq(inventory.id, stock.id))
+      .update(productStock)
+      .set({ reservedGrams: stock.reservedGrams - release, updatedAt: new Date() })
+      .where(eq(productStock.id, stock.id))
 
-    await tx.insert(inventoryMovements).values({
-      variantId: item.variantId,
+    await tx.insert(stockMovements).values({
+      productId,
       movementType: 'RELEASE',
-      quantityDelta: -release,
+      gramsDelta: -release,
       referenceType: 'ORDER',
       referenceId: orderId,
       reason,
       createdBy: adminId,
     })
   }
+}
+
+/**
+ * Weight an order holds per product, from the immutable item snapshots, in a
+ * fixed product order so concurrent writers lock pools the same way round.
+ */
+function gramsByProduct(items: OrderItemRow[]): [string, number][] {
+  const totals = new Map<string, number>()
+  for (const item of items) {
+    if (!item.productId) continue
+    totals.set(item.productId, (totals.get(item.productId) ?? 0) + item.weightGrams * item.quantity)
+  }
+  return [...totals.entries()].sort(([left], [right]) => left.localeCompare(right))
 }
 
 export async function changeOrderStatus(
@@ -639,37 +647,35 @@ export async function dispatchOrder(
 
     const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, order.id))
 
-    for (const item of items) {
-      if (!item.variantId) continue
-
+    for (const [productId, grams] of gramsByProduct(items)) {
       const [stock] = await tx
         .select()
-        .from(inventory)
-        .where(eq(inventory.variantId, item.variantId))
+        .from(productStock)
+        .where(eq(productStock.productId, productId))
         .limit(1)
         .for('update')
 
       if (!stock) {
-        throw new AppError(409, 'INVENTORY_MISSING', 'Inventory is missing for a dispatched item.')
+        throw new AppError(409, 'INVENTORY_MISSING', 'Stock is missing for a dispatched product.')
       }
 
-      if (stock.onHandQuantity < item.quantity || stock.reservedQuantity < item.quantity) {
+      if (stock.onHandGrams < grams || stock.reservedGrams < grams) {
         throw new AppError(409, 'INVENTORY_MISMATCH', 'Reserved stock does not match this order.')
       }
 
       await tx
-        .update(inventory)
+        .update(productStock)
         .set({
-          onHandQuantity: stock.onHandQuantity - item.quantity,
-          reservedQuantity: stock.reservedQuantity - item.quantity,
+          onHandGrams: stock.onHandGrams - grams,
+          reservedGrams: stock.reservedGrams - grams,
           updatedAt: new Date(),
         })
-        .where(eq(inventory.id, stock.id))
+        .where(eq(productStock.id, stock.id))
 
-      await tx.insert(inventoryMovements).values({
-        variantId: item.variantId,
+      await tx.insert(stockMovements).values({
+        productId,
         movementType: 'SALE',
-        quantityDelta: -item.quantity,
+        gramsDelta: -grams,
         referenceType: 'ORDER',
         referenceId: order.id,
         reason: `Dispatched ${order.orderNumber}`,
@@ -812,32 +818,9 @@ export async function getDashboard(db: Database): Promise<AdminDashboard> {
     limit: 8,
   })
 
-  const lowStockRows = await db
-    .select({
-      variantId: productVariants.id,
-      sku: productVariants.sku,
-      productId: products.id,
-      productName: products.name,
-      productType: products.productType,
-      packLabel: productVariants.packLabel,
-      weightGrams: productVariants.weightGrams,
-      active: productVariants.active,
-      onHandQuantity: inventory.onHandQuantity,
-      reservedQuantity: inventory.reservedQuantity,
-      lowStockThreshold: inventory.lowStockThreshold,
-      updatedAt: inventory.updatedAt,
-    })
-    .from(inventory)
-    .innerJoin(productVariants, eq(inventory.variantId, productVariants.id))
-    .innerJoin(products, eq(productVariants.productId, products.id))
-    .where(
-      and(
-        eq(productVariants.active, true),
-        sql`${inventory.onHandQuantity} - ${inventory.reservedQuantity} <= ${inventory.lowStockThreshold}`,
-      ),
-    )
-    .orderBy(inventory.updatedAt)
-    .limit(10)
+  const lowStock = (await loadInventoryItems(db)).filter(
+    (item) => item.status === 'ACTIVE' && item.availableGrams <= item.lowStockGrams,
+  )
 
   return {
     cards: {
@@ -850,11 +833,7 @@ export async function getDashboard(db: Database): Promise<AdminDashboard> {
     },
     pendingPaymentValuePaise: Number(pendingValue?.value ?? 0),
     recentOrders: recent.map((order) => toAdminSummary(order, order.items, order.payments[0])),
-    lowStock: lowStockRows.map((row) => ({
-      ...row,
-      availableQuantity: Math.max(0, row.onHandQuantity - row.reservedQuantity),
-      updatedAt: row.updatedAt.toISOString(),
-    })),
+    lowStock,
   }
 }
 

@@ -31,8 +31,8 @@ explains the decisions and the invariants the database enforces.
 ```mermaid
 erDiagram
   products ||--o{ product_variants : has
-  product_variants ||--o| inventory : stocked_as
-  product_variants ||--o{ inventory_movements : moves
+  products ||--|| product_stock : stocked_as
+  products ||--o{ stock_movements : moves
   customers ||--o{ customer_addresses : has
   customers ||--o{ orders : places
   orders ||--|{ order_items : contains
@@ -185,32 +185,34 @@ Indexes: `order_id`, `status`, and a **partial unique index on `utr` where it
 is not null**. UTR uniqueness is global across orders; the application
 normalises whitespace/hyphens and uppercases before insert.
 
-### `inventory`
+### `product_stock`
 
-Finished-pack stock, one row per variant.
+Bulk stock, one gram pool per product. Every pack size is filled from it
+(ADR-0005).
 
 | Column | Type | Constraints |
 |---|---|---|
 | `id` | uuid | PK |
-| `variant_id` | uuid | FK → `product_variants.id`, cascade, unique |
-| `on_hand_quantity` | integer | not null, default 0 |
-| `reserved_quantity` | integer | not null, default 0 |
-| `low_stock_threshold` | integer | not null, default 5 |
+| `product_id` | uuid | FK → `products.id`, cascade, unique |
+| `on_hand_grams` | integer | not null, default 0 |
+| `reserved_grams` | integer | not null, default 0 |
+| `low_stock_grams` | integer | not null, default 1000 |
 | `updated_at` | timestamptz | not null |
 
-Checks: both quantities `>= 0`, `reserved_quantity <= on_hand_quantity`,
-threshold `>= 0`. Available stock is `on_hand - reserved`.
+Checks: both gram counts `>= 0`, `reserved_grams <= on_hand_grams`, alert
+level `>= 0`. Available is `on_hand - reserved`; a pack size can fill
+`floor(available / weight_grams)` packs.
 
-### `inventory_movements`
+### `stock_movements`
 
-Audit of stock changes.
+Audit of every stock change, in grams.
 
 | Column | Type | Constraints |
 |---|---|---|
 | `id` | uuid | PK |
-| `variant_id` | uuid | FK → `product_variants.id`, restrict |
-| `movement_type` | `inventory_movement_type` | `RESERVE`, `RELEASE`, `SALE`, `RESTOCK`, `ADJUSTMENT`, `RETURN` |
-| `quantity_delta` | integer | not null, non-zero |
+| `product_id` | uuid | FK → `products.id`, restrict |
+| `movement_type` | `inventory_movement_type` | `RESERVE`, `RELEASE`, `SALE`, `RESTOCK` (harvest), `ADJUSTMENT` (stock count), `RETURN` |
+| `grams_delta` | integer | not null, non-zero |
 | `reference_type`, `reference_id` | varchar(32) / uuid | nullable |
 | `reason` | varchar(500) | nullable |
 | `created_by` | uuid | FK → `admin_users.id`, set null |

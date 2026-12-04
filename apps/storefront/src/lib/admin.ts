@@ -14,6 +14,7 @@ import type {
   PackingSummaryResponse,
   SalesReportResponse,
   UpdateProductInput,
+  UpdateStockSettingsInput,
   UpdateVariantInput,
 } from '@spirulina/shared'
 import { apiRequest } from './api'
@@ -100,14 +101,20 @@ export const adminApi = {
 
   inventory: () => apiRequest<{ items: InventoryItem[] }>('/admin/inventory'),
 
-  movements: (variantId?: string) =>
+  movements: (productId?: string) =>
     apiRequest<{ movements: InventoryMovement[] }>(
-      `/admin/inventory/movements${queryString({ variantId })}`,
+      `/admin/inventory/movements${queryString({ productId })}`,
     ),
 
   adjustInventory: (input: InventoryMovementInput) =>
     apiRequest<InventoryItem>('/admin/inventory/movements', {
       method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
+  updateStockSettings: (productId: string, input: UpdateStockSettingsInput) =>
+    apiRequest<InventoryItem>(`/admin/inventory/${productId}`, {
+      method: 'PATCH',
       body: JSON.stringify(input),
     }),
 

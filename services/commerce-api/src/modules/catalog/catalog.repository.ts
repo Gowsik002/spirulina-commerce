@@ -4,15 +4,21 @@ import type { Database } from '../../db/client.js'
 import {
   productVariants,
   products,
-  type InventoryRow,
   type ProductRow,
+  type ProductStockRow,
   type ProductVariantRow,
 } from '../../db/schema.js'
+import { packsFromGrams, toProductStock } from '../inventory/stock.js'
 
-type VariantWithInventory = ProductVariantRow & { inventory: InventoryRow | null }
-type ProductWithVariants = ProductRow & { variants: VariantWithInventory[] }
+type ProductWithVariants = ProductRow & {
+  stock: ProductStockRow | null
+  variants: ProductVariantRow[]
+}
 
 function toPublicProduct(row: ProductWithVariants): Product {
+  // Packs are filled to order from one gram pool, so each size shows how many
+  // of it the remaining weight could still make.
+  const { availableGrams } = toProductStock(row.stock)
   const variants = row.variants
     .filter((variant) => variant.active)
     .sort((left, right) => left.weightGrams - right.weightGrams)
@@ -22,10 +28,7 @@ function toPublicProduct(row: ProductWithVariants): Product {
       weightGrams: variant.weightGrams,
       packLabel: variant.packLabel,
       pricePaise: variant.pricePaise,
-      availableQuantity: Math.max(
-        0,
-        (variant.inventory?.onHandQuantity ?? 0) - (variant.inventory?.reservedQuantity ?? 0),
-      ),
+      availableQuantity: packsFromGrams(availableGrams, variant.weightGrams),
       active: variant.active,
     }))
 
@@ -47,10 +50,8 @@ export async function listActiveProducts(db: Database): Promise<Product[]> {
     where: eq(products.status, 'ACTIVE'),
     orderBy: [asc(products.name)],
     with: {
-      variants: {
-        where: eq(productVariants.active, true),
-        with: { inventory: true },
-      },
+      stock: true,
+      variants: { where: eq(productVariants.active, true) },
     },
   })
 
@@ -61,10 +62,8 @@ export async function findActiveProductBySlug(db: Database, slug: string): Promi
   const row = await db.query.products.findFirst({
     where: and(eq(products.slug, slug), eq(products.status, 'ACTIVE')),
     with: {
-      variants: {
-        where: eq(productVariants.active, true),
-        with: { inventory: true },
-      },
+      stock: true,
+      variants: { where: eq(productVariants.active, true) },
     },
   })
 

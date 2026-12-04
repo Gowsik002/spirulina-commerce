@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AdminDashboard } from '@spirulina/shared'
 import { onMounted, ref } from 'vue'
-import { formatDateTime, formatMoney } from '../../lib/api'
+import { formatDateTime, formatMoney, formatStockWeight } from '../../lib/api'
 import { adminApi } from '../../lib/admin'
 
 const dashboard = ref<AdminDashboard | null>(null)
@@ -124,14 +124,14 @@ onMounted(load)
             <RouterLink class="text-link" :to="{ name: 'admin-inventory' }">Inventory</RouterLink>
           </header>
           <div v-if="dashboard.lowStock.length === 0" class="empty-note">
-            No pack is below its threshold.
+            Powder and flakes are both above their alert levels.
           </div>
-          <div v-for="item in dashboard.lowStock" :key="item.variantId" class="stock-row">
+          <div v-for="item in dashboard.lowStock" :key="item.productId" class="stock-row">
             <div>
               <p class="stock-name">{{ item.productName }}</p>
-              <p class="muted">{{ item.packLabel }} · {{ item.sku }}</p>
+              <p class="muted">Alert at {{ formatStockWeight(item.lowStockGrams) }}</p>
             </div>
-            <p class="stock-count tabular">{{ item.availableQuantity }} left</p>
+            <p class="stock-count tabular">{{ formatStockWeight(item.availableGrams) }} left</p>
           </div>
         </section>
       </div>

@@ -71,7 +71,7 @@ docker compose -f infra/docker/docker-compose.prod.yml run --rm   -e ADMIN_EMAIL
 
 ### Catalogue
 
-Prices and stock are entered by staff in **Admin → Catalogue / Inventory**.
+Prices are set in **Admin → Catalogue**; harvests are added in kg in **Admin → Inventory**.
 `pnpm db:seed` is development-only and refuses to run in production.
 
 ## 4. Cloudflare
@@ -132,7 +132,6 @@ the pre-deploy backup with `restore.sh` instead.
 
 - [ ] `UPI_VPA` is the business account; scan the QR on the payment page with a
       real UPI app and confirm payee name and amount before taking orders.
-- [ ] Confirm the official India Post and Professional Couriers tracking URLs.
 - [ ] Owner account created; dev credentials never used in production.
 - [ ] Backup cron running and one `restore-test.sh` drill passed.
 - [ ] Place one real low-value order end to end: pay, submit UTR, verify in

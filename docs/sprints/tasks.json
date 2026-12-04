@@ -515,13 +515,13 @@
       "id": "S4-BE-03",
       "sprint": "Sprint 4",
       "track": "Backend",
-      "task": "Finished-goods inventory management",
+      "task": "Bulk inventory management (gram pool per product)",
       "owner": "backend-dev",
       "priority": "Medium",
       "status": "Done",
       "progress": 100,
       "updated": "2026-12-04",
-      "notes": "Inventory list, movement ledger, restock/adjust/return; cannot go below reserved; cancel releases reservation"
+      "notes": "ADR-0005: one gram pool per product; add harvest in kg, customer return, stock count; reserve/release/dispatch in grams; cannot go below reserved; low-stock alert per product"
     },
     {
       "id": "S4-QA-01",
@@ -557,7 +557,7 @@
       "status": "Done",
       "progress": 100,
       "updated": "2026-12-04",
-      "notes": "Shipment record; tracking URL must be https on the official courier host (exact host or subdomain)"
+      "notes": "Shipment record with courier + consignment number. Courier tracking integration dropped by owner decision (2026-12-04): admin no longer enters a tracking URL; API field kept optional"
     },
     {
       "id": "S5-BE-02",

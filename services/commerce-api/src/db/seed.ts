@@ -3,14 +3,13 @@ import type { Config } from '../config.js'
 import type { AdminRole } from '@spirulina/shared'
 import { hashPassword, randomToken } from '../lib/security.js'
 import type { Database } from './client.js'
-import { adminUsers, inventory, productVariants, products } from './schema.js'
+import { adminUsers, productStock, productVariants, products } from './schema.js'
 
 interface SeedVariant {
   sku: string
   weightGrams: number
   packLabel: string
   pricePaise: number
-  onHandQuantity: number
 }
 
 interface SeedProduct {
@@ -18,6 +17,8 @@ interface SeedProduct {
   slug: string
   description: string
   productType: 'POWDER' | 'FLAKES'
+  /** Opening gram pool; every pack size is filled from it (ADR-0005). */
+  stockGrams: number
   variants: SeedVariant[]
 }
 
@@ -28,34 +29,31 @@ export const SEED_PRODUCTS: SeedProduct[] = [
     description:
       'Spirulina powder in sealed packs. Available in 100 g, 250 g, 500 g, and 1 kg net weights.',
     productType: 'POWDER',
+    stockGrams: 10_000,
     variants: [
       {
         sku: 'SP-POW-100',
         weightGrams: 100,
         packLabel: '100 g',
         pricePaise: 29_900,
-        onHandQuantity: 20,
       },
       {
         sku: 'SP-POW-250',
         weightGrams: 250,
         packLabel: '250 g',
         pricePaise: 64_900,
-        onHandQuantity: 20,
       },
       {
         sku: 'SP-POW-500',
         weightGrams: 500,
         packLabel: '500 g',
         pricePaise: 119_900,
-        onHandQuantity: 15,
       },
       {
         sku: 'SP-POW-1000',
         weightGrams: 1000,
         packLabel: '1 kg',
         pricePaise: 219_900,
-        onHandQuantity: 10,
       },
     ],
   },
@@ -65,34 +63,31 @@ export const SEED_PRODUCTS: SeedProduct[] = [
     description:
       'Spirulina flakes in sealed packs. Available in 100 g, 250 g, 500 g, and 1 kg net weights.',
     productType: 'FLAKES',
+    stockGrams: 10_000,
     variants: [
       {
         sku: 'SP-FLK-100',
         weightGrams: 100,
         packLabel: '100 g',
         pricePaise: 34_900,
-        onHandQuantity: 20,
       },
       {
         sku: 'SP-FLK-250',
         weightGrams: 250,
         packLabel: '250 g',
         pricePaise: 74_900,
-        onHandQuantity: 20,
       },
       {
         sku: 'SP-FLK-500',
         weightGrams: 500,
         packLabel: '500 g',
         pricePaise: 139_900,
-        onHandQuantity: 15,
       },
       {
         sku: 'SP-FLK-1000',
         weightGrams: 1000,
         packLabel: '1 kg',
         pricePaise: 259_900,
-        onHandQuantity: 10,
       },
     ],
   },
@@ -123,6 +118,12 @@ export async function seedCatalog(db: Database): Promise<void> {
 
     if (!product) throw new Error(`Failed to seed product ${seedProduct.slug}`)
 
+    // Never overwrite a live count on re-seed: only create a missing pool.
+    await db
+      .insert(productStock)
+      .values({ productId: product.id, onHandGrams: seedProduct.stockGrams })
+      .onConflictDoNothing({ target: productStock.productId })
+
     for (const seedVariant of seedProduct.variants) {
       const [variant] = await db
         .insert(productVariants)
@@ -148,15 +149,6 @@ export async function seedCatalog(db: Database): Promise<void> {
         .returning()
 
       if (!variant) throw new Error(`Failed to seed variant ${seedVariant.sku}`)
-
-      await db
-        .insert(inventory)
-        .values({
-          variantId: variant.id,
-          onHandQuantity: seedVariant.onHandQuantity,
-          lowStockThreshold: 5,
-        })
-        .onConflictDoNothing({ target: inventory.variantId })
     }
   }
 }
