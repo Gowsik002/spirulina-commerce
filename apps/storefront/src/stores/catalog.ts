@@ -7,18 +7,29 @@ interface CatalogResponse {
   products: Product[]
 }
 
-const imageByType: Record<ProductType, string> = {
-  POWDER: '/images/spirulina-powder.jpg',
-  FLAKES: '/images/photo-f75292153-960.jpg',
+// Photographs from our own farm (4:5 crops, metadata stripped).
+const imageByType: Record<ProductType, { src: string; srcset: string }> = {
+  POWDER: {
+    src: '/images/farm/powder-590.jpg',
+    srcset: '/images/farm/powder-480.jpg 480w, /images/farm/powder-590.jpg 590w',
+  },
+  FLAKES: {
+    src: '/images/farm/flakes-880.jpg',
+    srcset: '/images/farm/flakes-480.jpg 480w, /images/farm/flakes-880.jpg 880w',
+  },
 }
 
 const altByType: Record<ProductType, string> = {
-  POWDER: 'A scoop resting in a mound of deep green spirulina powder',
-  FLAKES: 'Spirulina flakes and powder shown in shallow bowls',
+  POWDER: 'A mound of fine green spirulina powder',
+  FLAKES: 'A bowl of dried spirulina flakes beside the farm ponds',
 }
 
 export function productImage(type: ProductType): string {
-  return imageByType[type]
+  return imageByType[type].src
+}
+
+export function productImageSrcset(type: ProductType): string {
+  return imageByType[type].srcset
 }
 
 export function productImageAlt(type: ProductType): string {

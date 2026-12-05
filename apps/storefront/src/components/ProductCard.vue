@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import type { Product } from '@spirulina/shared'
 import { formatMoney } from '../lib/api'
-import { productImage, productImageAlt, useCatalogStore } from '../stores/catalog'
+import {
+  productImage,
+  productImageAlt,
+  productImageSrcset,
+  useCatalogStore,
+} from '../stores/catalog'
 
 defineProps<{
   product: Product
@@ -20,9 +25,11 @@ const catalog = useCatalogStore()
     <div class="product-media">
       <img
         :src="productImage(product.productType)"
+        :srcset="productImageSrcset(product.productType)"
+        sizes="(max-width: 820px) 100vw, 45vw"
         :alt="productImageAlt(product.productType)"
-        width="720"
-        height="880"
+        width="480"
+        height="600"
         loading="lazy"
       />
       <span class="product-index">{{ String(index + 1).padStart(2, '0') }}</span>
@@ -80,12 +87,6 @@ const catalog = useCatalogStore()
 
 .product-card--flakes .product-media {
   background: var(--forest);
-}
-
-.product-card--flakes .product-media img {
-  mix-blend-mode: luminosity;
-  filter: contrast(1.2) brightness(0.82);
-  opacity: 0.95;
 }
 
 .product-index {

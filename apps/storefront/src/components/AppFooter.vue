@@ -32,10 +32,7 @@
 
     <div class="frame footer-base">
       <p>© {{ new Date().getFullYear() }} Spirulina. Packed in India.</p>
-      <p class="footer-credit">
-        Photographs are stand-ins from Pexels and Wikimedia Commons until the producer supplies
-        their own pack and process images.
-      </p>
+      <p class="footer-credit">All photographs taken at our spirulina farm.</p>
     </div>
   </footer>
 </template>

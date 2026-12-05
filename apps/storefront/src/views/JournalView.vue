@@ -11,6 +11,22 @@
       </div>
     </header>
 
+    <figure class="journal-banner frame">
+      <img
+        src="/images/farm/raceway-sunset-1280.jpg"
+        srcset="
+          /images/farm/raceway-sunset-640.jpg   640w,
+          /images/farm/raceway-sunset-1280.jpg 1280w
+        "
+        sizes="(max-width: 1280px) 100vw, 1200px"
+        alt="The filtration channels on our farm at sunset, wind turbines on the horizon"
+        width="1280"
+        height="560"
+        loading="lazy"
+      />
+      <figcaption>Our farm at sunset. Every pack starts here.</figcaption>
+    </figure>
+
     <section class="journal-section frame">
       <ol class="route">
         <li>
@@ -64,11 +80,11 @@
         <li id="shipping">
           <span class="route-index">05</span>
           <div>
-            <h2>Dispatch and tracking</h2>
+            <h2>Dispatch</h2>
             <p>
-              Orders leave through India Post or Professional Couriers. The courier name, tracking
-              number, and tracking link appear on the order page. The customer sees the same details
-              staff enter.
+              Orders leave through India Post or Professional Couriers. The courier name and
+              consignment number appear on your order page, exactly as staff enter them, and we send
+              the same details to you on WhatsApp.
             </p>
           </div>
         </li>
@@ -99,6 +115,24 @@
 </template>
 
 <style scoped>
+.journal-banner {
+  margin-block: 0 clamp(2rem, 5vw, 3.5rem);
+}
+
+.journal-banner img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 7;
+  object-fit: cover;
+}
+
+.journal-banner figcaption {
+  margin-top: 0.6rem;
+  color: var(--moss);
+  font-size: var(--step--1);
+}
+
 .journal {
   padding-bottom: 2rem;
 }

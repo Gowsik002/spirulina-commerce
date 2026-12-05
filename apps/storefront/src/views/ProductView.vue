@@ -4,7 +4,12 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { formatMoney } from '../lib/api'
 import { useCartStore } from '../stores/cart'
-import { productImage, productImageAlt, useCatalogStore } from '../stores/catalog'
+import {
+  productImage,
+  productImageAlt,
+  productImageSrcset,
+  useCatalogStore,
+} from '../stores/catalog'
 
 const route = useRoute()
 const catalog = useCatalogStore()
@@ -106,18 +111,18 @@ watch(
           <div class="specimen" :class="{ 'specimen--flakes': product.productType === 'FLAKES' }">
             <img
               :src="productImage(product.productType)"
+              :srcset="productImageSrcset(product.productType)"
+              sizes="(max-width: 820px) 100vw, 50vw"
               :alt="productImageAlt(product.productType)"
-              width="1400"
-              height="1750"
+              width="480"
+              height="600"
               fetchpriority="high"
             />
             <span class="specimen-index">
               {{ product.productType === 'POWDER' ? '01 / Powder' : '02 / Flakes' }}
             </span>
           </div>
-          <p class="visual-note">
-            Photograph is a stand-in for the material. Pack artwork is supplied by the producer.
-          </p>
+          <p class="visual-note">Photographed at our farm.</p>
         </div>
 
         <div class="product-buy">
@@ -210,7 +215,7 @@ watch(
           <div class="buy-facts">
             <div>
               <p class="fact-label">Packing</p>
-              <p>Sealed finished pack in the net weight shown.</p>
+              <p>Weighed and sealed to order, in the net weight shown.</p>
             </div>
             <div>
               <p class="fact-label">Payment</p>
@@ -218,7 +223,10 @@ watch(
             </div>
             <div>
               <p class="fact-label">Delivery</p>
-              <p>India Post or Professional Couriers. Tracking appears on the order page.</p>
+              <p>
+                India Post or Professional Couriers. The consignment number appears on your order
+                page.
+              </p>
             </div>
           </div>
         </div>
@@ -237,8 +245,8 @@ watch(
               add a second product to reach a price point.
             </p>
             <p>
-              If a pack is out of stock, it cannot be added to the bag. Available quantity reflects
-              finished packs already reserved by earlier orders.
+              If a pack is out of stock, it cannot be added to the bag. The stock shown is what is
+              left after earlier orders; every pack size is weighed from the same stock.
             </p>
           </div>
         </div>
@@ -255,7 +263,6 @@ watch(
             <img
               :src="productImage(otherProduct.productType)"
               :alt="productImageAlt(otherProduct.productType)"
-              :class="{ 'is-flakes': otherProduct.productType === 'FLAKES' }"
               width="360"
               height="440"
               loading="lazy"
@@ -330,11 +337,6 @@ watch(
 
 .specimen--flakes {
   background: var(--forest);
-}
-
-.specimen--flakes img {
-  mix-blend-mode: luminosity;
-  filter: contrast(1.2) brightness(0.82);
 }
 
 .specimen-index {
@@ -579,12 +581,6 @@ watch(
   width: 130px;
   height: 160px;
   object-fit: cover;
-}
-
-.other-actions img.is-flakes {
-  background: var(--forest);
-  mix-blend-mode: luminosity;
-  filter: contrast(1.2) brightness(0.82);
 }
 
 .loading-state {
