@@ -137,4 +137,3 @@ the pre-deploy backup with `restore.sh` instead.
 - [ ] Place one real low-value order end to end: pay, submit UTR, verify in
       admin, pack, dispatch, send the WhatsApp dispatch message, check the
       customer order page.
-- [ ] Replace the stand-in photographs with the producer's own images.

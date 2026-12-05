@@ -20,7 +20,7 @@ const steps = [
   {
     number: '01',
     title: 'Choose a pack',
-    copy: 'Powder or flakes, in 100 g, 250 g, 500 g, or 1 kg. Stock is finished-pack stock, held when you place the order.',
+    copy: 'Powder or flakes, in 100 g, 250 g, 500 g, or 1 kg. The weight is held for you the moment you place the order.',
   },
   {
     number: '02',
@@ -35,7 +35,41 @@ const steps = [
   {
     number: '04',
     title: 'Packed and sent',
-    copy: 'We pack the order, add the courier and tracking details, and show them on the same order page.',
+    copy: 'We weigh and seal your pack, hand it to the courier, and show the consignment number on the same order page.',
+  },
+]
+
+// The farm, in the order the work happens. Captions describe the photo only.
+const farmSteps = [
+  {
+    name: 'pond',
+    title: 'The ponds',
+    copy: 'Spirulina grows in open ponds, kept moving by paddle-wheel aerators.',
+    alt: 'A paddle-wheel aerator churning deep green water in a spirulina pond',
+  },
+  {
+    name: 'filtration',
+    title: 'Filtration',
+    copy: 'The culture runs through the filtration unit to separate it from the water.',
+    alt: 'A long filtration channel of green culture lined with cloth, pipes at the far end',
+  },
+  {
+    name: 'harvest',
+    title: 'Harvest',
+    copy: 'The harvest comes out of the water as a thick, wet paste.',
+    alt: 'A scoop lifting thick green spirulina paste out of the water',
+  },
+  {
+    name: 'drying',
+    title: 'Drying',
+    copy: 'The paste is pressed into strands and spread on mesh trays to dry.',
+    alt: 'Strands of wet spirulina spread across a long mesh drying tray',
+  },
+  {
+    name: 'flakes',
+    title: 'Flakes and powder',
+    copy: 'Dried strands become our flakes, or are ground into powder.',
+    alt: 'Close-up of dried blue-green spirulina strands on a mesh tray',
   },
 ]
 </script>
@@ -76,14 +110,19 @@ const steps = [
         <figure class="hero-figure enter">
           <div class="specimen-frame">
             <img
-              src="/images/spirulina-powder.jpg"
-              alt="A scoop resting in a mound of deep green spirulina powder on a pale surface"
-              width="1400"
-              height="1400"
+              src="/images/farm/ponds-sunrise-768.jpg"
+              srcset="
+                /images/farm/ponds-sunrise-480.jpg 480w,
+                /images/farm/ponds-sunrise-768.jpg 768w
+              "
+              sizes="(max-width: 820px) 100vw, 40vw"
+              alt="Paddle-wheel aerators across a spirulina pond as the sun rises over the farm"
+              width="768"
+              height="960"
               fetchpriority="high"
             />
-            <span class="specimen-index">01 / Powder</span>
-            <span class="specimen-note">Fine grind</span>
+            <span class="specimen-index">Our ponds</span>
+            <span class="specimen-note">At sunrise</span>
           </div>
           <div class="hero-side-note">
             <p class="side-label">What you are buying</p>
@@ -128,6 +167,46 @@ const steps = [
       </div>
     </section>
 
+    <section class="section farm-section" aria-labelledby="farm-heading">
+      <div class="frame">
+        <div class="section-head section-head--split">
+          <div>
+            <p class="eyebrow">From our farm</p>
+            <h2 id="farm-heading">Pond to pack, in five steps.</h2>
+          </div>
+          <p class="lede">
+            We grow, harvest, and dry the spirulina ourselves. These are our ponds and our trays,
+            photographed on the farm.
+          </p>
+        </div>
+
+        <ol class="farm-strip">
+          <li v-for="(step, index) in farmSteps" :key="step.name" class="farm-step">
+            <figure>
+              <div class="farm-media">
+                <img
+                  :src="`/images/farm/step-${step.name}-720.jpg`"
+                  :srcset="`/images/farm/step-${step.name}-400.jpg 400w, /images/farm/step-${step.name}-720.jpg 720w`"
+                  sizes="(max-width: 560px) 50vw, (max-width: 1000px) 33vw, 20vw"
+                  :alt="step.alt"
+                  width="400"
+                  height="533"
+                  loading="lazy"
+                />
+                <span class="farm-index" aria-hidden="true">{{
+                  String(index + 1).padStart(2, '0')
+                }}</span>
+              </div>
+              <figcaption>
+                <h3>{{ step.title }}</h3>
+                <p>{{ step.copy }}</p>
+              </figcaption>
+            </figure>
+          </li>
+        </ol>
+      </div>
+    </section>
+
     <section class="section process-section">
       <div class="frame">
         <div class="section-head">
@@ -149,10 +228,12 @@ const steps = [
       <div class="frame split">
         <div class="split-media">
           <img
-            src="/images/photo-f45121577-960.jpg"
-            alt="A shallow bowl of deep green spirulina liquid"
+            src="/images/farm/wet-culture-960.jpg"
+            srcset="/images/farm/wet-culture-480.jpg 480w, /images/farm/wet-culture-960.jpg 960w"
+            sizes="(max-width: 820px) 100vw, 45vw"
+            alt="A blue tub heaped with freshly harvested green spirulina paste at the farm"
             width="960"
-            height="1280"
+            height="1200"
             loading="lazy"
           />
         </div>
@@ -177,8 +258,8 @@ const steps = [
               <dd>UPI only, verified by staff</dd>
             </div>
             <div>
-              <dt>Stock</dt>
-              <dd>Finished packs, reserved at checkout</dd>
+              <dt>Packing</dt>
+              <dd>Weighed and sealed to order</dd>
             </div>
           </dl>
         </div>
@@ -572,6 +653,97 @@ const steps = [
   gap: 1.1rem;
   justify-items: start;
   color: color-mix(in srgb, var(--sage) 82%, transparent);
+}
+
+/* From our farm */
+.farm-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: clamp(0.75rem, 1.6vw, 1.25rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.farm-step figure {
+  display: grid;
+  gap: 0.9rem;
+  margin: 0;
+}
+
+.farm-media {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 3 / 4;
+  background: var(--forest-deep);
+}
+
+.farm-media::after {
+  content: '';
+  position: absolute;
+  inset: 10px;
+  border: 1px solid color-mix(in srgb, var(--paper) 45%, transparent);
+  pointer-events: none;
+}
+
+.farm-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.farm-index {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  padding: 0.2rem 0.45rem;
+  background: color-mix(in srgb, var(--forest-deep) 72%, transparent);
+  color: var(--paper);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+}
+
+.farm-step h3 {
+  font-size: var(--step-1, 1.2rem);
+  color: var(--forest-deep);
+}
+
+.farm-step p {
+  margin-top: 0.3rem;
+  color: var(--moss);
+  font-size: var(--step--1);
+  line-height: 1.5;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .farm-media img {
+    transition: transform 520ms var(--ease);
+  }
+
+  .farm-step:hover .farm-media img {
+    transform: scale(1.03);
+  }
+}
+
+@media (max-width: 1000px) {
+  .farm-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .farm-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .farm-step:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .farm-step:last-child .farm-media {
+    aspect-ratio: 4 / 3;
+  }
 }
 
 @media (max-width: 980px) {

@@ -29,3 +29,6 @@ backups/
 .DS_Store
 Thumbs.db
 ~$*
+
+# Original farm photos (resized copies live in apps/storefront/public/images/farm)
+farm-photos/

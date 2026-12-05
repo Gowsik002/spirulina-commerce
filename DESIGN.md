@@ -104,9 +104,9 @@ Rules:
 
 - Lead with real spirulina material: the powder macro, the green liquid, the
   flakes. Use one light and one grade across the set.
-- Photographs currently in `apps/storefront/public/images` are stand-ins from
-  Pexels/Wikimedia until the business supplies its own pack and process
-  photographs. Do not add captions that claim they are the client’s farm.
+- Photographs in `apps/storefront/public/images/farm` are the business's own
+  farm photos (ponds, filtration, harvest, drying, flakes, powder), cropped
+  per slot and saved without EXIF/GPS metadata.
 - Every image needs descriptive alt text and width/height to prevent layout
   shift. Hero image is eager; everything else lazy.
 
